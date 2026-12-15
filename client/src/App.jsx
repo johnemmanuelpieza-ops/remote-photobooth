@@ -27,7 +27,7 @@ import {
   playPs2Hover,
   playTone,
   playTvChannelSwitch,
-  setSfxMuted,
+  setSfxVolume,
 } from './sound.js';
 
 const RTC_CONFIG = {
@@ -89,7 +89,8 @@ export default function App() {
   const [roomId, setRoomId] = useState(initialRoom);
   const [joinCodeInput, setJoinCodeInput] = useState('');
   const [tvStatic, setTvStatic] = useState(false);
-  const [mutedSfx, setMutedSfx] = useState(false);
+  const [volume, setVolume] = useState(75);
+  const [showVolOsd, setShowVolOsd] = useState(false);
 
   const [nickname, setNickname] = useState(() => localStorage.getItem('booth_nick') || 'Player 1');
   const [remoteNickname, setRemoteNickname] = useState('Player 2');
@@ -530,10 +531,20 @@ export default function App() {
     setTimeout(() => setTvStatic(false), 220);
   };
 
-  const toggleSfx = () => {
-    const next = !mutedSfx;
-    setMutedSfx(next);
-    setSfxMuted(next);
+  const volTimerRef = useRef(null);
+
+  const changeVolume = (delta) => {
+    setVolume((prev) => {
+      const next = Math.max(0, Math.min(100, prev + delta));
+      setSfxVolume(next / 100);
+      if (next > 0) {
+        setTimeout(() => playTone(520 + next * 3, 70, 'sine', 0.08), 0);
+      }
+      return next;
+    });
+    setShowVolOsd(true);
+    if (volTimerRef.current) clearTimeout(volTimerRef.current);
+    volTimerRef.current = setTimeout(() => setShowVolOsd(false), 1400);
   };
 
   const handleCreateRoom = (e) => {
@@ -660,258 +671,134 @@ export default function App() {
   };
 
   const displayLocalName = nickname.trim() || 'Player 1';
-  const showTvView = activeTab !== 'room' || !roomId;
-  const channelLabel =
-    activeTab === 'home' ? 'CH 01 // HOME' : activeTab === 'room' ? 'CH 02 // ROOM' : 'CH 03 // ABOUT';
+  const dialAngle = -135 + (volume / 100) * 270;
 
   return (
     <div className="app">
-      {!showTvView && (
-        <nav className="navbar">
-          <div className="brand">
-            <span className="brand-icon">
-              <Camera size={18} />
-            </span>
-            <h1>PIXEL BOOTH</h1>
-          </div>
+      <div className="tv-stage">
+        <div className="tv-cabinet">
+          <div className="tv-bezel">
+            <div className={`tv-screen ${tvStatic ? 'is-static' : ''}`}>
+              {/* PS2-inspired drifting cosmic orbs */}
+              <div className="ps2-bg" aria-hidden="true">
+                <span className="ps2-orb orb-1" />
+                <span className="ps2-orb orb-2" />
+                <span className="ps2-orb orb-3" />
+                <span className="ps2-orb orb-4" />
+                <span className="ps2-orb orb-5" />
+                <span className="ps2-ring" />
+              </div>
 
-          <div className="nav-links">
-            <button
-              type="button"
-              className={`nav-btn ${activeTab === 'home' ? 'active' : ''}`}
-              onClick={() => switchChannel('home')}
-              onMouseEnter={playPs2Hover}
-            >
-              <Home size={15} />
-              <span>HOME</span>
-            </button>
-
-            <button
-              type="button"
-              className={`nav-btn ${activeTab === 'room' ? 'active' : ''}`}
-              onClick={() => switchChannel('room')}
-              onMouseEnter={playPs2Hover}
-            >
-              <Users size={15} />
-              <span>ROOM</span>
-              {roomId && <span className="live-dot" title="Active Room" />}
-            </button>
-
-            <button
-              type="button"
-              className={`nav-btn ${activeTab === 'about' ? 'active' : ''}`}
-              onClick={() => switchChannel('about')}
-              onMouseEnter={playPs2Hover}
-            >
-              <Info size={15} />
-              <span>ABOUT</span>
-            </button>
-          </div>
-
-          <div className="nav-status">{statusBadge()}</div>
-        </nav>
-      )}
-
-      {showTvView && (
-        <div className="tv-stage">
-          <div className="tv-antennas" aria-hidden="true">
-            <span className="antenna antenna-left" />
-            <span className="antenna antenna-right" />
-          </div>
-
-          <div className="tv-cabinet">
-            <div className="tv-bezel">
-              <div className={`tv-screen ${tvStatic ? 'is-static' : ''}`}>
-                {/* PS2-inspired drifting cosmic orbs */}
-                <div className="ps2-bg" aria-hidden="true">
-                  <span className="ps2-orb orb-1" />
-                  <span className="ps2-orb orb-2" />
-                  <span className="ps2-orb orb-3" />
-                  <span className="ps2-orb orb-4" />
-                  <span className="ps2-orb orb-5" />
-                  <span className="ps2-ring" />
+              {showVolOsd && (
+                <div className="tv-vol-osd" aria-live="polite">
+                  <span>VOL</span>
+                  <div className="vol-bars">
+                    {[25, 50, 75, 100].map((step) => (
+                      <span
+                        key={step}
+                        className={`vol-bar ${volume >= step ? 'on' : ''}`}
+                      />
+                    ))}
+                  </div>
+                  <span>{volume}%</span>
                 </div>
+              )}
 
-                <div className="tv-osd">
-                  <span className="osd-ch">{channelLabel}</span>
-                  <span className="osd-brand">PIXEL BOOTH 2P</span>
-                </div>
+              <div className="tv-screen-content">
+                {activeTab === 'home' && (
+                  <div className="ps2-menu">
+                    <h2 className="ps2-title">PIXEL BOOTH</h2>
 
-                <div className="tv-screen-content">
-                  {activeTab === 'home' && (
-                    <div className="ps2-menu">
-                      <div className="ps2-title-wrap">
-                        <span className="ps2-sub">MEMORY CARD // 2P LINK</span>
-                        <h2 className="ps2-title">PIXEL BOOTH</h2>
+                    <form className="ps2-form" onSubmit={handleCreateRoom}>
+                      <div className="ps2-input-box">
+                        <User size={16} />
+                        <input
+                          type="text"
+                          maxLength={18}
+                          value={nickname}
+                          onChange={(e) => handleNicknameChange(e.target.value)}
+                          placeholder="NICKNAME"
+                          className="ps2-input"
+                        />
                       </div>
 
-                      <form className="ps2-form" onSubmit={handleCreateRoom}>
-                        <div className="ps2-input-box">
-                          <User size={16} />
-                          <input
-                            type="text"
-                            maxLength={18}
-                            value={nickname}
-                            onChange={(e) => handleNicknameChange(e.target.value)}
-                            placeholder="NICKNAME"
-                            className="ps2-input"
-                          />
-                        </div>
+                      <button
+                        type="submit"
+                        className="ps2-action-btn"
+                        onMouseEnter={playPs2Hover}
+                      >
+                        <Camera size={16} />
+                        <span>NEW ROOM</span>
+                      </button>
+                    </form>
+                  </div>
+                )}
 
+                {activeTab === 'room' && !roomId && (
+                  <div className="ps2-menu">
+                    <h2 className="ps2-title">JOIN ROOM</h2>
+
+                    <form className="ps2-form" onSubmit={handleJoinByCode}>
+                      <div className="ps2-input-box">
+                        <User size={16} />
+                        <input
+                          type="text"
+                          maxLength={18}
+                          value={nickname}
+                          onChange={(e) => handleNicknameChange(e.target.value)}
+                          placeholder="NICKNAME"
+                          className="ps2-input"
+                        />
+                      </div>
+
+                      <div className="ps2-join-row">
+                        <input
+                          type="text"
+                          maxLength={10}
+                          value={joinCodeInput}
+                          onChange={(e) => setJoinCodeInput(e.target.value.toUpperCase())}
+                          placeholder="CODE"
+                          className="ps2-input ps2-code-input"
+                        />
                         <button
                           type="submit"
                           className="ps2-action-btn"
+                          disabled={!joinCodeInput.trim()}
                           onMouseEnter={playPs2Hover}
                         >
-                          <Camera size={16} />
-                          <span>{roomId ? 'NEW BOOTH' : 'START BOOTH'}</span>
+                          <span>JOIN</span>
                         </button>
-                      </form>
-                    </div>
-                  )}
-
-                  {activeTab === 'room' && !roomId && (
-                    <div className="ps2-menu">
-                      <div className="ps2-title-wrap">
-                        <span className="ps2-sub">LINK CABLE // JOIN</span>
-                        <h2 className="ps2-title">JOIN ROOM</h2>
                       </div>
+                    </form>
+                  </div>
+                )}
 
-                      <form className="ps2-form" onSubmit={handleJoinByCode}>
-                        <div className="ps2-input-box">
-                          <User size={16} />
-                          <input
-                            type="text"
-                            maxLength={18}
-                            value={nickname}
-                            onChange={(e) => handleNicknameChange(e.target.value)}
-                            placeholder="NICKNAME"
-                            className="ps2-input"
-                          />
-                        </div>
+                {activeTab === 'about' && (
+                  <div className="ps2-menu ps2-about">
+                    <h2 className="ps2-title">HOW TO PLAY</h2>
 
-                        <div className="ps2-join-row">
-                          <input
-                            type="text"
-                            maxLength={10}
-                            value={joinCodeInput}
-                            onChange={(e) => setJoinCodeInput(e.target.value.toUpperCase())}
-                            placeholder="CODE"
-                            className="ps2-input ps2-code-input"
-                          />
-                          <button
-                            type="submit"
-                            className="ps2-action-btn"
-                            disabled={!joinCodeInput.trim()}
-                            onMouseEnter={playPs2Hover}
-                          >
-                            <span>JOIN</span>
-                          </button>
-                        </div>
-                      </form>
-                    </div>
-                  )}
-
-                  {activeTab === 'about' && (
-                    <div className="ps2-menu ps2-about">
-                      <div className="ps2-title-wrap">
-                        <span className="ps2-sub">SYSTEM MANUAL</span>
-                        <h2 className="ps2-title">HOW TO PLAY</h2>
+                    <div className="ps2-steps">
+                      <div className="ps2-step" onMouseEnter={playPs2Hover}>
+                        <Home size={18} />
+                        <strong>01. CREATE</strong>
+                        <span>Set name & open booth</span>
                       </div>
-
-                      <div className="ps2-steps">
-                        <div className="ps2-step" onMouseEnter={playPs2Hover}>
-                          <Home size={18} />
-                          <strong>01. CREATE</strong>
-                          <span>Set name & open booth</span>
-                        </div>
-                        <div className="ps2-step" onMouseEnter={playPs2Hover}>
-                          <Link2 size={18} />
-                          <strong>02. INVITE</strong>
-                          <span>Share link with friend</span>
-                        </div>
-                        <div className="ps2-step" onMouseEnter={playPs2Hover}>
-                          <Camera size={18} />
-                          <strong>03. SNAP</strong>
-                          <span>Pose, retake & save</span>
-                        </div>
+                      <div className="ps2-step" onMouseEnter={playPs2Hover}>
+                        <Link2 size={18} />
+                        <strong>02. INVITE</strong>
+                        <span>Share link with friend</span>
+                      </div>
+                      <div className="ps2-step" onMouseEnter={playPs2Hover}>
+                        <Camera size={18} />
+                        <strong>03. SNAP</strong>
+                        <span>Pose, retake & save</span>
                       </div>
                     </div>
-                  )}
-                </div>
+                  </div>
+                )}
 
-                <div className="tv-glare" aria-hidden="true" />
-              </div>
-            </div>
-
-            <aside className="tv-panel" aria-label="TV Controls">
-              <div className="tv-dial-wrap">
-                <div
-                  className={`tv-dial dial-${activeTab}`}
-                  title="Channel Dial"
-                  onClick={() => {
-                    const order = ['home', 'room', 'about'];
-                    const next = order[(order.indexOf(activeTab) + 1) % order.length];
-                    switchChannel(next);
-                  }}
-                >
-                  <span className="dial-notch" />
-                </div>
-                <span className="tv-plate">TUNER</span>
-              </div>
-
-              <div className="tv-nav-buttons">
-                <button
-                  type="button"
-                  className={`tv-ch-btn ${activeTab === 'home' ? 'active' : ''}`}
-                  onClick={() => switchChannel('home')}
-                  onMouseEnter={playPs2Hover}
-                >
-                  <Home size={14} />
-                  <span>CH1 HOME</span>
-                </button>
-
-                <button
-                  type="button"
-                  className={`tv-ch-btn ${activeTab === 'room' ? 'active' : ''}`}
-                  onClick={() => switchChannel('room')}
-                  onMouseEnter={playPs2Hover}
-                >
-                  <Users size={14} />
-                  <span>CH2 ROOM</span>
-                  {roomId && <span className="live-dot" />}
-                </button>
-
-                <button
-                  type="button"
-                  className={`tv-ch-btn ${activeTab === 'about' ? 'active' : ''}`}
-                  onClick={() => switchChannel('about')}
-                  onMouseEnter={playPs2Hover}
-                >
-                  <Info size={14} />
-                  <span>CH3 ABOUT</span>
-                </button>
-              </div>
-
-              <div className="tv-panel-meta">
-                {statusBadge()}
-                <button
-                  type="button"
-                  className="tv-sfx-btn"
-                  onClick={toggleSfx}
-                >
-                  {mutedSfx ? 'SFX: OFF' : 'SFX: ON'}
-                </button>
-              </div>
-
-              <div className="tv-speaker-grille" aria-hidden="true" />
-            </aside>
-          </div>
-        </div>
-      )}
-
-      {roomId && (
-        <main className={`card ${activeTab !== 'room' ? 'hidden-view' : ''}`}>
+                {roomId && (
+                  <div className={`tv-room-view ${activeTab !== 'room' ? 'hidden-view' : ''}`}>
           {roomError ? (
             <div className="lobby">
               <h2>ROOM FULL</h2>
@@ -1183,11 +1070,93 @@ export default function App() {
                   localName={displayLocalName}
                   remoteName={remoteNickname}
                 />
+                )}
+                </div>
               )}
-            </>
-          )}
-        </main>
-      )}
+
+              <div className="tv-glare" aria-hidden="true" />
+            </div>
+          </div>
+
+          {/* Bottom Emerson-style VCR / TV Front Control Deck */}
+          <div className="tv-vcr-deck">
+            <div className="vcr-left">
+              <div className="vcr-slot" aria-hidden="true">
+                <span>VHS // 2P-BOOTH</span>
+              </div>
+              <div className="vcr-power">
+                <span className="power-led" />
+                {statusBadge()}
+              </div>
+            </div>
+
+            <nav className="tv-deck-nav" aria-label="TV Channels">
+              <button
+                type="button"
+                className={`tv-ch-btn ${activeTab === 'home' ? 'active' : ''}`}
+                onClick={() => switchChannel('home')}
+                onMouseEnter={playPs2Hover}
+              >
+                <Home size={13} />
+                <span>HOME</span>
+              </button>
+
+              <button
+                type="button"
+                className={`tv-ch-btn ${activeTab === 'room' ? 'active' : ''}`}
+                onClick={() => switchChannel('room')}
+                onMouseEnter={playPs2Hover}
+              >
+                <Users size={13} />
+                <span>ROOM</span>
+                {roomId && <span className="live-dot" />}
+              </button>
+
+              <button
+                type="button"
+                className={`tv-ch-btn ${activeTab === 'about' ? 'active' : ''}`}
+                onClick={() => switchChannel('about')}
+                onMouseEnter={playPs2Hover}
+              >
+                <Info size={13} />
+                <span>ABOUT</span>
+              </button>
+            </nav>
+
+            <div className="vcr-tuner">
+              <button
+                type="button"
+                className="vol-step-btn"
+                onClick={() => changeVolume(-25)}
+                disabled={volume <= 0}
+                title="Volume Down"
+              >
+                -
+              </button>
+
+              <div
+                className="tv-dial"
+                style={{ transform: `rotate(${dialAngle}deg)` }}
+                onClick={() => changeVolume(volume >= 100 ? -100 : 25)}
+                title={`Volume: ${volume}%`}
+              >
+                <span className="dial-notch" />
+              </div>
+
+              <button
+                type="button"
+                className="vol-step-btn"
+                onClick={() => changeVolume(25)}
+                disabled={volume >= 100}
+                title="Volume Up"
+              >
+                +
+              </button>
+              <span className="tv-plate">VOL {volume}%</span>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
