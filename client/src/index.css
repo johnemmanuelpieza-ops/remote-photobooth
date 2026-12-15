@@ -626,3 +626,496 @@ body {
   background: var(--berry);
   box-shadow: inset 0 0 0 2px var(--paper);
 }
+
+/* ---------- Retro / Y2K CRT TV Stage (Home / Join / About) ---------- */
+.tv-stage {
+  max-width: 920px;
+  margin: 10px auto 0;
+  position: relative;
+  padding-top: 52px;
+}
+
+.tv-antennas {
+  position: absolute;
+  top: 0;
+  right: 120px;
+  width: 140px;
+  height: 58px;
+  pointer-events: none;
+}
+
+.antenna {
+  position: absolute;
+  bottom: 0;
+  width: 4px;
+  height: 62px;
+  background: linear-gradient(90deg, #e5e0d3, #8f897a);
+  transform-origin: bottom center;
+}
+
+.antenna::after {
+  content: '';
+  position: absolute;
+  top: -6px;
+  left: -3px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #e5d2a8;
+  border: 2px solid var(--ink);
+}
+
+.antenna-left {
+  left: 34px;
+  transform: rotate(-24deg);
+}
+
+.antenna-right {
+  right: 34px;
+  transform: rotate(22deg);
+}
+
+.tv-cabinet {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 215px;
+  gap: 14px;
+  padding: 18px;
+  border-radius: 14px;
+  background:
+    repeating-linear-gradient(
+      90deg,
+      rgba(45, 22, 10, 0.08) 0 4px,
+      transparent 4px 12px
+    ),
+    linear-gradient(145deg, #7c4928 0%, #5c3318 55%, #462510 100%);
+  border: 4px solid #2b1608;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 214, 170, 0.25),
+    inset 0 -6px 0 rgba(0, 0, 0, 0.35),
+    0 16px 40px rgba(0, 0, 0, 0.55);
+}
+
+@media (max-width: 780px) {
+  .tv-cabinet {
+    grid-template-columns: 1fr;
+  }
+  .tv-antennas {
+    right: 40px;
+  }
+}
+
+.tv-bezel {
+  padding: 14px;
+  background: linear-gradient(180deg, #dfd7c5, #c8beaa);
+  border-radius: 10px;
+  border: 3px solid #2b2118;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.5);
+}
+
+.tv-screen {
+  position: relative;
+  min-height: 390px;
+  padding: 18px 22px 24px;
+  border-radius: 26px / 22px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  background: radial-gradient(circle at 35% 30%, #152b73 0%, #071033 55%, #030614 100%);
+  border: 10px solid #26252c;
+  box-shadow:
+    inset 0 0 40px rgba(0, 0, 0, 0.85),
+    inset 0 2px 12px rgba(130, 175, 255, 0.22);
+}
+
+/* CRT scanlines */
+.tv-screen::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    0deg,
+    rgba(0, 0, 0, 0.22) 0 1px,
+    transparent 1px 3px
+  );
+  pointer-events: none;
+  z-index: 4;
+}
+
+/* Curved CRT glass reflection */
+.tv-glare {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    125deg,
+    rgba(255, 255, 255, 0.14) 0%,
+    rgba(255, 255, 255, 0.03) 28%,
+    transparent 48%
+  );
+  pointer-events: none;
+  z-index: 5;
+}
+
+.tv-screen.is-static::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  background: repeating-radial-gradient(#fff 0 1px, #000 1px 2px);
+  opacity: 0.45;
+  animation: tvFlicker 0.18s steps(3) infinite;
+}
+
+@keyframes tvFlicker {
+  0% { transform: translate(0, 0); }
+  50% { transform: translate(-2px, 1px); }
+  100% { transform: translate(2px, -1px); }
+}
+
+/* PS2 cosmic floating orbs & ring */
+.ps2-bg {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.ps2-orb {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(1px);
+  background: radial-gradient(circle at 30% 30%, #93c5fd, #3b82f6 55%, transparent 75%);
+  opacity: 0.65;
+  animation: ps2Float 9s ease-in-out infinite;
+}
+
+.orb-1 { width: 58px; height: 58px; left: 12%; top: 22%; animation-delay: 0s; }
+.orb-2 { width: 34px; height: 34px; left: 72%; top: 18%; animation-delay: -2s; }
+.orb-3 { width: 44px; height: 44px; left: 20%; top: 72%; animation-delay: -4s; }
+.orb-4 { width: 26px; height: 26px; left: 82%; top: 68%; animation-delay: -6s; }
+.orb-5 { width: 72px; height: 72px; left: 48%; top: 44%; opacity: 0.3; animation-delay: -3s; }
+
+.ps2-ring {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 260px;
+  height: 260px;
+  margin-left: -130px;
+  margin-top: -130px;
+  border-radius: 50%;
+  border: 2px solid rgba(147, 197, 253, 0.22);
+  box-shadow: 0 0 28px rgba(59, 130, 246, 0.28);
+  animation: ps2Spin 14s linear infinite;
+}
+
+@keyframes ps2Float {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  50% { transform: translate(16px, -18px) scale(1.12); }
+}
+
+@keyframes ps2Spin {
+  0% { transform: rotate(0deg) scale(0.95); }
+  50% { transform: rotate(180deg) scale(1.06); }
+  100% { transform: rotate(360deg) scale(0.95); }
+}
+
+.tv-osd {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 14px;
+  font-family: var(--px);
+  font-size: 11px;
+}
+
+.osd-ch {
+  color: #4ade80;
+  text-shadow: 0 0 8px rgba(74, 222, 128, 0.7);
+}
+
+.osd-brand {
+  color: #93c5fd;
+  opacity: 0.85;
+}
+
+.tv-screen-content {
+  position: relative;
+  z-index: 3;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* PS2 Menu inside CRT */
+.ps2-menu {
+  width: 100%;
+  max-width: 390px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  animation: ps2FadeIn 0.25s ease-out;
+}
+
+.ps2-about {
+  max-width: 540px;
+}
+
+@keyframes ps2FadeIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.ps2-title-wrap {
+  text-align: center;
+}
+
+.ps2-sub {
+  display: block;
+  font-family: var(--px);
+  font-size: 10px;
+  letter-spacing: 1.5px;
+  color: #7dd3fc;
+  margin-bottom: 6px;
+}
+
+.ps2-title {
+  margin: 0;
+  font-family: var(--px);
+  font-size: 26px;
+  letter-spacing: 2px;
+  color: #ffffff;
+  text-shadow:
+    0 0 14px rgba(96, 165, 250, 0.9),
+    3px 3px 0 #1e3a8a;
+}
+
+.ps2-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ps2-input-box {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 12px;
+  background: rgba(7, 16, 51, 0.78);
+  border: 2px solid #60a5fa;
+  color: #93c5fd;
+  box-shadow: 0 0 14px rgba(59, 130, 246, 0.25);
+}
+
+.ps2-input {
+  width: 100%;
+  padding: 9px 4px;
+  background: transparent;
+  border: 0;
+  color: #ffffff;
+  font-family: var(--mono);
+  font-size: 24px;
+  letter-spacing: 1px;
+}
+
+.ps2-input:focus {
+  outline: none;
+}
+
+.ps2-input::placeholder {
+  color: rgba(147, 197, 253, 0.55);
+}
+
+.ps2-join-row {
+  display: flex;
+  gap: 10px;
+}
+
+.ps2-code-input {
+  flex: 1;
+  padding: 9px 12px;
+  background: rgba(7, 16, 51, 0.78);
+  border: 2px solid #60a5fa;
+}
+
+.ps2-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px 20px;
+  font-family: var(--px);
+  font-size: 12px;
+  letter-spacing: 1px;
+  color: #ffffff;
+  background: linear-gradient(180deg, #3b82f6, #1d4ed8);
+  border: 2px solid #bfdbfe;
+  box-shadow: 0 0 18px rgba(59, 130, 246, 0.55);
+  cursor: pointer;
+  transition: transform 80ms ease, filter 120ms ease;
+}
+
+.ps2-action-btn:hover:not(:disabled) {
+  filter: brightness(1.15);
+  box-shadow: 0 0 24px rgba(147, 197, 253, 0.85);
+}
+
+.ps2-action-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.ps2-action-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ps2-steps {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+@media (max-width: 560px) {
+  .ps2-steps {
+    grid-template-columns: 1fr;
+  }
+}
+
+.ps2-step {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 5px;
+  padding: 12px 8px;
+  background: rgba(15, 32, 86, 0.72);
+  border: 2px solid rgba(147, 197, 253, 0.45);
+  color: #e0f2fe;
+}
+
+.ps2-step strong {
+  font-family: var(--px);
+  font-size: 10px;
+  color: #93c5fd;
+}
+
+.ps2-step span {
+  font-size: 18px;
+  line-height: 1.1;
+}
+
+/* Right-side TV Control Panel (Navbar) */
+.tv-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 12px;
+  background: linear-gradient(180deg, #e7dfd0, #cfc4b0);
+  border-radius: 8px;
+  border: 3px solid #2b2118;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.6);
+}
+
+.tv-dial-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.tv-dial {
+  position: relative;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #4a4854, #1f1e24);
+  border: 3px solid #141318;
+  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+  transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.tv-dial.dial-home { transform: rotate(-35deg); }
+.tv-dial.dial-room { transform: rotate(0deg); }
+.tv-dial.dial-about { transform: rotate(35deg); }
+
+.dial-notch {
+  position: absolute;
+  top: 6px;
+  left: 50%;
+  width: 4px;
+  height: 14px;
+  margin-left: -2px;
+  background: #f3efe6;
+}
+
+.tv-plate {
+  font-family: var(--px);
+  font-size: 9px;
+  letter-spacing: 1px;
+  color: #5c5446;
+}
+
+.tv-nav-buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.tv-ch-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  font-family: var(--px);
+  font-size: 10px;
+  color: var(--ink);
+  background: #ded6c4;
+  border: 2.5px solid #2b2118;
+  box-shadow: inset 0 2px 0 #f4efe6, 0 3px 0 #8a806e;
+  cursor: pointer;
+}
+
+.tv-ch-btn:hover {
+  background: #ebe4d5;
+}
+
+.tv-ch-btn.active {
+  background: var(--berry);
+  color: #ffffff;
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.35);
+  transform: translateY(2px);
+}
+
+.tv-panel-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: stretch;
+}
+
+.tv-sfx-btn {
+  font-family: var(--px);
+  font-size: 9px;
+  padding: 5px 8px;
+  background: var(--rubber);
+  color: var(--paper);
+  border: 2px solid var(--ink);
+  cursor: pointer;
+}
+
+.tv-speaker-grille {
+  flex: 1;
+  min-height: 54px;
+  border-radius: 3px;
+  background: repeating-linear-gradient(
+    0deg,
+    #2b2118 0 3px,
+    transparent 3px 8px
+  );
+  opacity: 0.75;
+}
