@@ -6,7 +6,6 @@ import {
   playPs2Confirm,
   playPs2Hover,
   playTvKnobClick,
-  playTvPowerOn,
   setSfxMuted,
 } from './sound.js';
 
@@ -17,8 +16,6 @@ const THEMES = [
     fog: 0x93c796,
     lightA: 0x88f7d6,
     lightB: 0xc8ffb8,
-    orbA: 0xd8fff0,
-    orbB: 0xe9ffbe,
     ink: '#182913',
     boxFill: 'rgba(232,250,222,0.84)',
     boxFocus: 'rgba(246,255,238,0.94)',
@@ -31,8 +28,6 @@ const THEMES = [
     fog: 0x79aee0,
     lightA: 0x88e6ff,
     lightB: 0xb8d4ff,
-    orbA: 0xd6f4ff,
-    orbB: 0xc2d8ff,
     ink: '#0d1d3b',
     boxFill: 'rgba(226,242,255,0.84)',
     boxFocus: 'rgba(242,250,255,0.95)',
@@ -45,8 +40,6 @@ const THEMES = [
     fog: 0xdca987,
     lightA: 0xffd7a8,
     lightB: 0xffe4c4,
-    orbA: 0xfff0d8,
-    orbB: 0xffd8be,
     ink: '#33190d',
     boxFill: 'rgba(255,242,228,0.84)',
     boxFocus: 'rgba(255,250,242,0.95)',
@@ -59,8 +52,6 @@ const THEMES = [
     fog: 0xd1a4cb,
     lightA: 0xffc4ec,
     lightB: 0xe4d0ff,
-    orbA: 0xffe6f8,
-    orbB: 0xf0dcff,
     ink: '#2d122c',
     boxFill: 'rgba(255,236,250,0.84)',
     boxFocus: 'rgba(255,246,253,0.95)',
@@ -79,12 +70,6 @@ const SCAN_MODES = [
   { label: 'FULL', val: 1.0 },
   { label: 'SOFT', val: 0.45 },
   { label: 'OFF', val: 0.0 },
-];
-
-const MOTION_MODES = [
-  { label: 'CALM', val: 1.0 },
-  { label: 'FAST', val: 2.1 },
-  { label: 'STILL', val: 0.0 },
 ];
 
 const CRT_VERTEX_SHADER = /* glsl */ `
@@ -181,23 +166,6 @@ const CRT_FRAGMENT_SHADER = /* glsl */ `
     gl_FragColor = vec4(col, 1.0);
   }
 `;
-
-function createOrbGlowTexture() {
-  const c = document.createElement('canvas');
-  c.width = 128;
-  c.height = 128;
-  const g = c.getContext('2d');
-  const grad = g.createRadialGradient(64, 64, 4, 64, 64, 62);
-  grad.addColorStop(0, 'rgba(248, 255, 245, 1.0)');
-  grad.addColorStop(0.25, 'rgba(200, 255, 230, 0.72)');
-  grad.addColorStop(0.6, 'rgba(140, 235, 210, 0.24)');
-  grad.addColorStop(1, 'rgba(140, 235, 210, 0.0)');
-  g.fillStyle = grad;
-  g.fillRect(0, 0, 128, 128);
-  const tex = new THREE.CanvasTexture(c);
-  tex.needsUpdate = true;
-  return tex;
-}
 
 function drawPixelMotif(g, motif, cx, cy, col) {
   g.fillStyle = col;
@@ -327,7 +295,6 @@ export default function CrtHome3D({
   const [themeIdx, setThemeIdx] = useState(0);
   const [brightLevel, setBrightLevel] = useState(1);
   const [scanMode, setScanMode] = useState(0);
-  const [motionMode, setMotionMode] = useState(0);
 
   // Refs synced to animation loop
   const activeIdxRef = useRef(activeIdx);
@@ -336,7 +303,6 @@ export default function CrtHome3D({
   const themeIdxRef = useRef(themeIdx);
   const brightLevelRef = useRef(brightLevel);
   const scanModeRef = useRef(scanMode);
-  const motionModeRef = useRef(motionMode);
   const bootStartRef = useRef(performance.now());
   const osdRef = useRef({ text: '', until: 0 });
   const mouseRef = useRef({ x: 0, y: 0 });
@@ -364,10 +330,6 @@ export default function CrtHome3D({
   useEffect(() => {
     scanModeRef.current = scanMode;
   }, [scanMode]);
-
-  useEffect(() => {
-    motionModeRef.current = motionMode;
-  }, [motionMode]);
 
   const showOsd = (text) => {
     osdRef.current = { text, until: performance.now() + 2000 };
@@ -416,25 +378,12 @@ export default function CrtHome3D({
     showOsd(`SCAN: ${SCAN_MODES[next].label}`);
   };
 
-  const handleCycleMotion = () => {
-    const next = (motionMode + 1) % MOTION_MODES.length;
-    setMotionMode(next);
-    playTvKnobClick();
-    showOsd(`SPIN: ${MOTION_MODES[next].label}`);
-  };
-
   const handleToggleMute = () => {
     const next = !muted;
     setMuted(next);
     setSfxMuted(next);
     if (!next) playTvKnobClick();
     showOsd(`SFX: ${next ? 'OFF' : 'ON'}`);
-  };
-
-  const handleReplayPower = () => {
-    bootStartRef.current = performance.now();
-    playTvPowerOn();
-    showOsd('CRT REBOOT');
   };
 
   useEffect(() => {
@@ -685,45 +634,6 @@ export default function CrtHome3D({
       });
     });
 
-    // 4) Orbiting PS2 Light Orbs
-    const orbGlowTex = createOrbGlowTexture();
-    const orbGeo = new THREE.SphereGeometry(0.15, 16, 16);
-    const orbMat = new THREE.MeshBasicMaterial({ color: 0xf6ffec });
-    disposables.texs.push(orbGlowTex);
-    disposables.geos.push(orbGeo);
-    disposables.mats.push(orbMat);
-
-    const orbs = [];
-    for (let i = 0; i < 6; i += 1) {
-      const group = new THREE.Group();
-      const core = new THREE.Mesh(orbGeo, orbMat);
-      const spriteMat = new THREE.SpriteMaterial({
-        map: orbGlowTex,
-        color: i % 2 === 0 ? initTheme.orbA : initTheme.orbB,
-        transparent: true,
-        opacity: 0.8,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      });
-      disposables.mats.push(spriteMat);
-      const halo = new THREE.Sprite(spriteMat);
-      halo.scale.set(1.65, 1.65, 1);
-      group.add(core);
-      group.add(halo);
-      scene3D.add(group);
-      orbs.push({
-        group,
-        haloMat: spriteMat,
-        isA: i % 2 === 0,
-        radiusX: 3.1 + (i % 3) * 1.25,
-        radiusY: 1.3 + (i % 2) * 0.65,
-        radiusZ: 2.4 + (i % 3) * 0.9,
-        speed: 0.42 + i * 0.08,
-        offset: (i * Math.PI * 2) / 6,
-        tilt: (i - 2.5) * 0.2,
-      });
-    }
-
     // --- 2D Pixel HUD Canvas -> CanvasTexture ---
     const uiCanvas = document.createElement('canvas');
     uiCanvas.width = WIDTH;
@@ -759,8 +669,6 @@ export default function CrtHome3D({
     const targetFog = new THREE.Color();
     const targetLA = new THREE.Color();
     const targetLB = new THREE.Color();
-    const targetOrbA = new THREE.Color();
-    const targetOrbB = new THREE.Color();
 
     let visualIdx = activeIdxRef.current;
     let simTime = 0;
@@ -903,8 +811,7 @@ export default function CrtHome3D({
       const dt = Math.min((nowMs - prevMs) / 1000, 0.05);
       prevMs = nowMs;
 
-      const speedMult = MOTION_MODES[motionModeRef.current].val;
-      simTime += dt * speedMult;
+      simTime += dt;
 
       const theme = THEMES[themeIdxRef.current];
       const lerpAlpha = Math.min(1, dt * 6);
@@ -912,8 +819,6 @@ export default function CrtHome3D({
       targetFog.setHex(theme.fog);
       targetLA.setHex(theme.lightA);
       targetLB.setHex(theme.lightB);
-      targetOrbA.setHex(theme.orbA);
-      targetOrbB.setHex(theme.orbB);
 
       scene3D.background.lerp(targetBg, lerpAlpha);
       scene3D.fog.color.lerp(targetFog, lerpAlpha);
@@ -927,18 +832,6 @@ export default function CrtHome3D({
         p.obj.rotation.x = p.baseRx + Math.sin(simTime * 0.5 + p.phase) * 0.08;
         p.obj.rotation.y = p.baseRy + simTime * p.spinSpeed;
         p.obj.rotation.z = p.baseRz + Math.cos(simTime * 0.45 + p.phase) * 0.06;
-      }
-
-      // Animate orbiting orbs
-      for (let i = 0; i < orbs.length; i += 1) {
-        const o = orbs[i];
-        const a = simTime * o.speed + o.offset;
-        const ox = Math.cos(a) * o.radiusX;
-        const oy = Math.sin(a * 1.2) * o.radiusY + Math.sin(o.tilt) * ox * 0.3;
-        const oz = Math.sin(a) * o.radiusZ - 2.4;
-        o.group.position.set(ox, oy, oz);
-        o.haloMat.color.lerp(o.isA ? targetOrbA : targetOrbB, lerpAlpha);
-        o.haloMat.opacity = 0.6 + 0.24 * Math.sin(simTime * 2.2 + i);
       }
 
       // Smooth 3D mouse parallax
@@ -1171,30 +1064,9 @@ export default function CrtHome3D({
                 <span className={`hw-led ${scanMode !== 2 ? 'on' : ''}`} />
                 <span>SCAN</span>
               </button>
-
-              <button
-                type="button"
-                className="tv-hw-btn"
-                onClick={handleCycleMotion}
-                title={`3D Motion: ${MOTION_MODES[motionMode].label}`}
-              >
-                <span className={`hw-led ${motionMode !== 2 ? 'on' : ''}`} />
-                <span>SPIN</span>
-              </button>
-
-              <button
-                type="button"
-                className="tv-hw-btn tv-hw-pwr"
-                onClick={handleReplayPower}
-                title="Replay CRT warm-up"
-              >
-                <span className="hw-led on pwr" />
-                <span>PWR</span>
-              </button>
             </div>
 
             <div className="tv-speaker-louver" aria-hidden="true" />
-            <div className="tv-brand-badge">PIXEL-VISION 2000</div>
           </aside>
         </div>
 
