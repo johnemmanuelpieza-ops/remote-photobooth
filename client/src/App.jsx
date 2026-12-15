@@ -1075,6 +1075,7 @@ export default function App() {
           )}
                 </div>
               )}
+              </div>
 
               <div className="tv-glare" aria-hidden="true" />
             </div>
