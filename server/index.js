@@ -74,10 +74,17 @@ io.on('connection', (socket) => {
     socket.to(roomId).emit('webrtc-ice-candidate', { candidate, from: socket.id });
   });
 
-  // Synchronized photobooth triggers
-  socket.on('start-booth', ({ roomId, shotCount }) => {
+  // Synchronized photobooth triggers (shot-by-shot + retake any slot)
+  socket.on('set-shot-count', ({ roomId, shotCount }) => {
     const count = shotCount === 3 ? 3 : 4;
-    io.to(roomId).emit('booth-started', {
+    io.to(roomId).emit('shot-count-updated', { shotCount: count });
+  });
+
+  socket.on('snap-shot', ({ roomId, slotIndex, shotCount }) => {
+    const count = shotCount === 3 ? 3 : 4;
+    const safeIndex = Math.max(0, Math.min(count - 1, Number(slotIndex) || 0));
+    io.to(roomId).emit('shot-countdown-started', {
+      slotIndex: safeIndex,
       shotCount: count,
       countdownSeconds: 3,
       startedBy: socket.id,
@@ -86,6 +93,18 @@ io.on('connection', (socket) => {
 
   socket.on('retake-booth', ({ roomId }) => {
     io.to(roomId).emit('booth-reset');
+  });
+
+  // Live text chat for the message corner
+  socket.on('chat-message', ({ roomId, text }) => {
+    const trimmed = typeof text === 'string' ? text.trim().slice(0, 500) : '';
+    if (!trimmed) return;
+    io.to(roomId).emit('chat-message', {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      senderId: socket.id,
+      text: trimmed,
+      timestamp: Date.now(),
+    });
   });
 
   socket.on('disconnect', () => {

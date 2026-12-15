@@ -25,7 +25,7 @@ body {
 }
 
 .app {
-  max-width: 960px;
+  max-width: 1180px;
   margin: 0 auto;
   padding: 2rem 1.25rem;
 }
@@ -465,4 +465,152 @@ body {
   width: 16px;
   height: 16px;
   accent-color: var(--accent);
+}
+
+.workspace-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 310px;
+  gap: 1.25rem;
+  align-items: stretch;
+}
+
+@media (max-width: 920px) {
+  .workspace-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.stage-column {
+  display: flex;
+  flex-direction: column;
+}
+
+.chat-panel {
+  display: flex;
+  flex-direction: column;
+  background: #12141d;
+  border: 1px solid var(--surface-border);
+  border-radius: 14px;
+  padding: 0.9rem;
+  min-height: 300px;
+  max-height: 440px;
+}
+
+.chat-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-bottom: 0.65rem;
+  border-bottom: 1px solid var(--surface-border);
+}
+
+.chat-header h3 {
+  margin: 0;
+  font-size: 0.98rem;
+}
+
+.chat-messages {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 0.75rem 0;
+}
+
+.chat-empty {
+  margin: auto 0;
+  text-align: center;
+  color: var(--muted);
+  font-size: 0.85rem;
+  line-height: 1.5;
+  padding: 0 0.5rem;
+}
+
+.chat-bubble {
+  padding: 0.55rem 0.75rem;
+  border-radius: 10px;
+  max-width: 90%;
+  font-size: 0.88rem;
+  line-height: 1.4;
+  word-break: break-word;
+}
+
+.chat-bubble.mine {
+  align-self: flex-end;
+  background: rgba(255, 92, 138, 0.18);
+  border: 1px solid rgba(255, 92, 138, 0.35);
+}
+
+.chat-bubble.theirs {
+  align-self: flex-start;
+  background: #1b1e2b;
+  border: 1px solid var(--surface-border);
+}
+
+.chat-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-size: 0.72rem;
+  color: var(--muted);
+  margin-bottom: 0.2rem;
+}
+
+.chat-bubble p {
+  margin: 0;
+}
+
+.chat-form {
+  display: flex;
+  gap: 0.5rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid var(--surface-border);
+}
+
+.chat-form .text-input {
+  padding: 0.55rem 0.75rem;
+  font-size: 0.88rem;
+}
+
+.chat-form .btn {
+  padding: 0.55rem 0.9rem;
+  font-size: 0.88rem;
+}
+
+.slot-action-btn {
+  position: absolute;
+  right: 0.5rem;
+  bottom: 0.5rem;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 8px;
+  padding: 0.35rem 0.65rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  background: rgba(15, 16, 22, 0.82);
+  color: #ffffff;
+  cursor: pointer;
+}
+
+.slot-action-btn:hover:not(:disabled) {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.slot-action-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.empty-shot-slot {
+  aspect-ratio: 8 / 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  color: var(--muted);
+  font-size: 0.88rem;
+  padding: 1rem;
 }
