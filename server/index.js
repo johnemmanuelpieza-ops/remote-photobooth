@@ -74,6 +74,20 @@ io.on('connection', (socket) => {
     socket.to(roomId).emit('webrtc-ice-candidate', { candidate, from: socket.id });
   });
 
+  // Synchronized photobooth triggers
+  socket.on('start-booth', ({ roomId, shotCount }) => {
+    const count = shotCount === 3 ? 3 : 4;
+    io.to(roomId).emit('booth-started', {
+      shotCount: count,
+      countdownSeconds: 3,
+      startedBy: socket.id,
+    });
+  });
+
+  socket.on('retake-booth', ({ roomId }) => {
+    io.to(roomId).emit('booth-reset');
+  });
+
   socket.on('disconnect', () => {
     const { roomId } = socket.data;
     if (roomId) {

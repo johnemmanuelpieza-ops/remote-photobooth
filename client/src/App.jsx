@@ -17,6 +17,60 @@ function getRoomFromUrl() {
   return params.get('room');
 }
 
+function playTone(frequency, durationMs, type = 'sine', volume = 0.08) {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = type;
+    osc.frequency.value = frequency;
+    gain.gain.setValueAtTime(volume, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + durationMs / 1000);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + durationMs / 1000);
+    setTimeout(() => ctx.close(), durationMs + 100);
+  } catch {
+    // Ignore audio errors if blocked by browser autoplay policy
+  }
+}
+
+function drawVideoCover(ctx, video, dx, dy, dWidth, dHeight, mirror) {
+  const vw = video.videoWidth;
+  const vh = video.videoHeight;
+  if (!vw || !vh) return false;
+
+  const targetRatio = dWidth / dHeight;
+  const sourceRatio = vw / vh;
+
+  let sx = 0;
+  let sy = 0;
+  let sWidth = vw;
+  let sHeight = vh;
+
+  if (sourceRatio > targetRatio) {
+    sWidth = vh * targetRatio;
+    sx = (vw - sWidth) / 2;
+  } else {
+    sHeight = vw / targetRatio;
+    sy = (vh - sHeight) / 2;
+  }
+
+  ctx.save();
+  if (mirror) {
+    ctx.translate(dx + dWidth, dy);
+    ctx.scale(-1, 1);
+    ctx.drawImage(video, sx, sy, sWidth, sHeight, 0, 0, dWidth, dHeight);
+  } else {
+    ctx.drawImage(video, sx, sy, sWidth, sHeight, dx, dy, dWidth, dHeight);
+  }
+  ctx.restore();
+  return true;
+}
+
 export default function App() {
   const [roomId, setRoomId] = useState(() => getRoomFromUrl());
   const [socketConnected, setSocketConnected] = useState(false);
@@ -30,6 +84,15 @@ export default function App() {
   const [camEnabled, setCamEnabled] = useState(true);
   const [hasRemoteStream, setHasRemoteStream] = useState(false);
 
+  // Step 3: Photobooth capture state
+  const [shotCount, setShotCount] = useState(4);
+  const [isCapturing, setIsCapturing] = useState(false);
+  const [countdown, setCountdown] = useState(null);
+  const [currentShotIndex, setCurrentShotIndex] = useState(0);
+  const [totalShotsInRun, setTotalShotsInRun] = useState(4);
+  const [flashActive, setFlashActive] = useState(false);
+  const [capturedFrames, setCapturedFrames] = useState([]);
+
   const socketRef = useRef(null);
   const pcRef = useRef(null);
   const localStreamRef = useRef(null);
@@ -37,6 +100,12 @@ export default function App() {
   const pendingCandidatesRef = useRef([]);
   const localVideoRef = useRef(null);
   const remoteVideoRef = useRef(null);
+  const mirroredRef = useRef(mirrored);
+  const captureRunIdRef = useRef(0);
+
+  useEffect(() => {
+    mirroredRef.current = mirrored;
+  }, [mirrored]);
 
   const shareUrl = useMemo(() => {
     if (!roomId) return '';
@@ -113,6 +182,91 @@ export default function App() {
       return pc;
     },
     [closePeerConnection]
+  );
+
+  const captureSingleFrame = useCallback(() => {
+    const canvas = document.createElement('canvas');
+    const tileW = 640;
+    const tileH = 480;
+    const gap = 12;
+    canvas.width = tileW * 2 + gap;
+    canvas.height = tileH;
+
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#0f1016';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    const localVideo = localVideoRef.current;
+    const remoteVideo = remoteVideoRef.current;
+
+    if (localVideo && localVideo.readyState >= 2) {
+      drawVideoCover(ctx, localVideo, 0, 0, tileW, tileH, mirroredRef.current);
+    }
+
+    const drewRemote =
+      remoteVideo &&
+      remoteVideo.readyState >= 2 &&
+      drawVideoCover(ctx, remoteVideo, tileW + gap, 0, tileW, tileH, true);
+
+    if (!drewRemote) {
+      ctx.fillStyle = '#181a24';
+      ctx.fillRect(tileW + gap, 0, tileW, tileH);
+      ctx.fillStyle = '#9ca3af';
+      ctx.font = '600 24px Inter, system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('Waiting for friend', tileW + gap + tileW / 2, tileH / 2);
+    }
+
+    return canvas.toDataURL('image/png');
+  }, []);
+
+  const runBoothSequence = useCallback(
+    async (count, countdownSeconds = 3) => {
+      const runId = ++captureRunIdRef.current;
+      setIsCapturing(true);
+      setCapturedFrames([]);
+      setTotalShotsInRun(count);
+
+      const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+      const shots = [];
+
+      for (let i = 1; i <= count; i += 1) {
+        if (captureRunIdRef.current !== runId) return;
+        setCurrentShotIndex(i);
+
+        for (let sec = countdownSeconds; sec >= 1; sec -= 1) {
+          if (captureRunIdRef.current !== runId) return;
+          setCountdown(sec);
+          playTone(660, 120, 'sine', 0.07);
+          await sleep(1000);
+        }
+
+        if (captureRunIdRef.current !== runId) return;
+        setCountdown('SMILE!');
+        setFlashActive(true);
+        playTone(1046, 160, 'triangle', 0.12);
+
+        const frameUrl = captureSingleFrame();
+        shots.push(frameUrl);
+        setCapturedFrames([...shots]);
+
+        await sleep(220);
+        if (captureRunIdRef.current !== runId) return;
+        setFlashActive(false);
+        setCountdown(null);
+
+        if (i < count) {
+          await sleep(600);
+        }
+      }
+
+      if (captureRunIdRef.current === runId) {
+        setIsCapturing(false);
+        setCurrentShotIndex(0);
+      }
+    },
+    [captureSingleFrame]
   );
 
   useEffect(() => {
@@ -215,6 +369,19 @@ export default function App() {
         }
       });
 
+      socket.on('booth-started', ({ shotCount: count, countdownSeconds }) => {
+        setShotCount(count);
+        runBoothSequence(count, countdownSeconds);
+      });
+
+      socket.on('booth-reset', () => {
+        captureRunIdRef.current += 1;
+        setIsCapturing(false);
+        setCountdown(null);
+        setFlashActive(false);
+        setCapturedFrames([]);
+      });
+
       socket.on('peer-left', () => {
         setPeerCount(1);
         closePeerConnection();
@@ -229,6 +396,7 @@ export default function App() {
 
     return () => {
       cancelled = true;
+      captureRunIdRef.current += 1;
       closePeerConnection();
       if (socketRef.current) {
         socketRef.current.disconnect();
@@ -242,7 +410,13 @@ export default function App() {
         localVideoRef.current.srcObject = null;
       }
     };
-  }, [roomId, closePeerConnection, createPeerConnection, flushPendingCandidates]);
+  }, [
+    roomId,
+    closePeerConnection,
+    createPeerConnection,
+    flushPendingCandidates,
+    runBoothSequence,
+  ]);
 
   const handleCreateRoom = () => {
     const newId = generateRoomId();
@@ -257,6 +431,26 @@ export default function App() {
     await navigator.clipboard.writeText(shareUrl);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
+  };
+
+  const handleStartBooth = () => {
+    if (isCapturing || mediaError) return;
+    if (socketRef.current && socketConnected) {
+      socketRef.current.emit('start-booth', { roomId, shotCount });
+    } else {
+      runBoothSequence(shotCount, 3);
+    }
+  };
+
+  const handleRetake = () => {
+    if (socketRef.current && socketConnected) {
+      socketRef.current.emit('retake-booth', { roomId });
+    } else {
+      captureRunIdRef.current += 1;
+      setIsCapturing(false);
+      setCountdown(null);
+      setCapturedFrames([]);
+    }
   };
 
   const toggleMic = () => {
@@ -341,53 +535,118 @@ export default function App() {
             </div>
           )}
 
-          <div className="booth-grid">
-            <div className="video-tile">
-              <video
-                ref={localVideoRef}
-                autoPlay
-                playsInline
-                muted
-                className={mirrored ? 'video-mirrored' : ''}
-              />
-              <span className="video-label">You</span>
+          <div className="stage-wrapper">
+            <div className="booth-grid">
+              <div className="video-tile">
+                <video
+                  ref={localVideoRef}
+                  autoPlay
+                  playsInline
+                  muted
+                  className={mirrored ? 'video-mirrored' : ''}
+                />
+                <span className="video-label">You</span>
+              </div>
+
+              <div className="video-tile">
+                <video
+                  ref={remoteVideoRef}
+                  autoPlay
+                  playsInline
+                  className="video-mirrored"
+                />
+                {!hasRemoteStream && (
+                  <div className="video-waiting">
+                    <strong>Friend</strong>
+                    <span>
+                      {peerCount === 2
+                        ? 'Connecting video stream...'
+                        : 'Waiting for friend to open the link...'}
+                    </span>
+                  </div>
+                )}
+                <span className="video-label">Friend</span>
+              </div>
             </div>
 
-            <div className="video-tile">
-              <video
-                ref={remoteVideoRef}
-                autoPlay
-                playsInline
-                className="video-mirrored"
-              />
-              {!hasRemoteStream && (
-                <div className="video-waiting">
-                  <strong>Friend</strong>
-                  <span>
-                    {peerCount === 2
-                      ? 'Connecting video stream...'
-                      : 'Waiting for friend to open the link...'}
-                  </span>
-                </div>
-              )}
-              <span className="video-label">Friend</span>
-            </div>
+            {countdown !== null && (
+              <div className="countdown-overlay">
+                <span className="shot-pill">
+                  Shot {currentShotIndex} of {totalShotsInRun}
+                </span>
+                <div className="countdown-number">{countdown}</div>
+              </div>
+            )}
+
+            {flashActive && <div className="flash-overlay" />}
           </div>
 
           <div className="controls-bar">
+            <div className="shot-picker">
+              <button
+                className={`btn ${shotCount === 3 ? 'btn-primary' : 'btn-secondary'}`}
+                onClick={() => setShotCount(3)}
+                disabled={isCapturing}
+              >
+                3 Cuts
+              </button>
+              <button
+                className={`btn ${shotCount === 4 ? 'btn-primary' : 'btn-secondary'}`}
+                onClick={() => setShotCount(4)}
+                disabled={isCapturing}
+              >
+                4 Cuts
+              </button>
+            </div>
+
+            <button
+              className="btn btn-primary"
+              onClick={handleStartBooth}
+              disabled={isCapturing || Boolean(mediaError)}
+            >
+              {isCapturing
+                ? `Snapping (${currentShotIndex}/${totalShotsInRun})...`
+                : '📸 Start Photobooth'}
+            </button>
+
+            {capturedFrames.length > 0 && !isCapturing && (
+              <button className="btn btn-secondary" onClick={handleRetake}>
+                🔄 Retake
+              </button>
+            )}
+
             <button className="btn btn-secondary" onClick={toggleMic}>
-              {micEnabled ? '🎙️ Mute Mic' : '🔇 Unmute Mic'}
+              {micEnabled ? '🎙️ Mute' : '🔇 Unmute'}
             </button>
             <button className="btn btn-secondary" onClick={toggleCam}>
-              {camEnabled ? '📷 Camera Off' : '🚫 Camera On'}
+              {camEnabled ? '📷 Cam Off' : '🚫 Cam On'}
             </button>
             <button
               className="btn btn-secondary"
               onClick={() => setMirrored((m) => !m)}
             >
-              {mirrored ? '🪞 Mirrored: On' : '🪞 Mirrored: Off'}
+              {mirrored ? '🪞 Mirror: On' : '🪞 Mirror: Off'}
             </button>
           </div>
+
+          {capturedFrames.length > 0 && (
+            <section className="captured-section">
+              <div className="captured-header">
+                <h3>Captured Shots ({capturedFrames.length})</h3>
+                <span className="muted-note">
+                  Next in Step 4: Turn these into a custom photo strip!
+                </span>
+              </div>
+              <div className="captured-grid">
+                {capturedFrames.map((src, idx) => (
+                  <div className="captured-card" key={idx}>
+                    <img src={src} alt={`Photobooth shot ${idx + 1}`} />
+                    <span className="shot-badge">#{idx + 1}</span>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
         </main>
       )}
     </div>
