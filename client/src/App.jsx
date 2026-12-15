@@ -20,7 +20,7 @@ import {
   Users,
   Video,
   VideoOff,
-} from 'lucide-react';
+} from './icons.jsx';
 import PhotoStrip from './PhotoStrip.jsx';
 
 const RTC_CONFIG = {

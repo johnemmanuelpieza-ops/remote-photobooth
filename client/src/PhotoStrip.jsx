@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Download } from 'lucide-react';
+import { Download } from './icons.jsx';
 
 const STRIP_THEMES = [
   { id: 'white', label: 'Milk', bg: '#fffdf9', text: '#2b213a', border: '#2b213a' },
