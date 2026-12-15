@@ -102,6 +102,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState(() => (initialRoom ? 'room' : 'home'));
   const [roomId, setRoomId] = useState(initialRoom);
   const [joinCodeInput, setJoinCodeInput] = useState('');
+  const [carouselIdx, setCarouselIdx] = useState(0);
 
   const [nickname, setNickname] = useState(() => localStorage.getItem('booth_nick') || 'Player 1');
   const [remoteNickname, setRemoteNickname] = useState('Player 2');
@@ -658,75 +659,99 @@ export default function App() {
 
   const displayLocalName = nickname.trim() || 'Player 1';
 
+  const homeItems = [
+    { id: 'new', label: 'New Room', action: () => handleCreateRoom() },
+    { id: 'about', label: 'About', action: () => setActiveTab('about') },
+    { id: 'room', label: roomId ? 'Room ●' : 'Room', action: () => setActiveTab('room') },
+  ];
+
   return (
     <div className="app">
-      <nav className="navbar">
-        <div className="brand">
-          <span className="brand-icon">
-            <Camera size={18} />
-          </span>
-          <h1>PIXEL BOOTH</h1>
-        </div>
+      {activeTab !== 'home' && (
+        <nav className="navbar">
+          <div className="brand">
+            <span className="brand-icon">
+              <Camera size={18} />
+            </span>
+            <h1>PIXEL BOOTH</h1>
+          </div>
 
-        <div className="nav-links">
-          <button
-            type="button"
-            className={`nav-btn ${activeTab === 'home' ? 'active' : ''}`}
-            onClick={() => setActiveTab('home')}
-          >
-            <Home size={15} />
-            <span>HOME</span>
-          </button>
+          <div className="nav-links">
+            <button
+              type="button"
+              className={`nav-btn ${activeTab === 'home' ? 'active' : ''}`}
+              onClick={() => setActiveTab('home')}
+            >
+              <Home size={15} />
+              <span>HOME</span>
+            </button>
 
-          <button
-            type="button"
-            className={`nav-btn ${activeTab === 'room' ? 'active' : ''}`}
-            onClick={() => setActiveTab('room')}
-          >
-            <Users size={15} />
-            <span>ROOM</span>
-            {roomId && <span className="live-dot" title="Active Room" />}
-          </button>
+            <button
+              type="button"
+              className={`nav-btn ${activeTab === 'room' ? 'active' : ''}`}
+              onClick={() => setActiveTab('room')}
+            >
+              <Users size={15} />
+              <span>ROOM</span>
+              {roomId && <span className="live-dot" title="Active Room" />}
+            </button>
 
-          <button
-            type="button"
-            className={`nav-btn ${activeTab === 'about' ? 'active' : ''}`}
-            onClick={() => setActiveTab('about')}
-          >
-            <Info size={15} />
-            <span>ABOUT</span>
-          </button>
-        </div>
+            <button
+              type="button"
+              className={`nav-btn ${activeTab === 'about' ? 'active' : ''}`}
+              onClick={() => setActiveTab('about')}
+            >
+              <Info size={15} />
+              <span>ABOUT</span>
+            </button>
+          </div>
 
-        <div className="nav-status">{statusBadge()}</div>
-      </nav>
+          <div className="nav-status">{statusBadge()}</div>
+        </nav>
+      )}
 
       {activeTab === 'home' && (
-        <section className="card lobby">
-          <div className="pixel-hero-icon">
-            <Sparkles size={28} />
-          </div>
-          <h2>NEW BOOTH</h2>
-          <p>Snap cute photo strips together from anywhere.</p>
+        <section className="crt-home-wrap">
+          <div className="crt-home-screen">
+            <h1 className="crt-title">Pixel Booth</h1>
 
-          <form className="lobby-form" onSubmit={handleCreateRoom}>
-            <div className="input-with-icon">
-              <User size={16} />
+            <div className="crt-mid">
+              <label className="crt-nick-label" htmlFor="home-nick">
+                NICKNAME
+              </label>
               <input
+                id="home-nick"
                 type="text"
                 maxLength={18}
                 value={nickname}
                 onChange={(e) => handleNicknameChange(e.target.value)}
-                placeholder="Your nickname"
-                className="text-input"
+                placeholder="YOUR NAME..."
+                className="crt-nick-input"
               />
             </div>
 
-            <button type="submit" className="btn btn-primary btn-lg">
-              <Camera size={16} />
-              <span>{roomId ? 'NEW ROOM' : 'CREATE ROOM'}</span>
-            </button>
-          </form>
+            <nav className="crt-carousel" aria-label="Main Menu">
+              {homeItems.map((item, idx) => {
+                const dist = Math.abs(idx - carouselIdx);
+                const stateClass = dist === 0 ? 'is-focus' : dist === 1 ? 'is-near' : 'is-far';
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={`crt-menu-item ${stateClass}`}
+                    onMouseEnter={() => setCarouselIdx(idx)}
+                    onFocus={() => setCarouselIdx(idx)}
+                    onClick={item.action}
+                  >
+                    <span className="crt-cursor" aria-hidden="true">
+                      &gt;
+                    </span>
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
+            </nav>
+          </div>
         </section>
       )}
 

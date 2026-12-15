@@ -626,3 +626,162 @@ body {
   background: var(--berry);
   box-shadow: inset 0 0 0 2px var(--paper);
 }
+
+/* ---------- Home: Cozy Curved CRT LCD Screen + Carousel ---------- */
+.crt-home-wrap {
+  max-width: 720px;
+  margin: 28px auto 0;
+  padding: 18px;
+  background: var(--bezel);
+  border-radius: 36px / 28px;
+  box-shadow:
+    inset 0 3px 0 rgba(255, 255, 255, 0.14),
+    inset 0 -5px 0 var(--bezel-lo),
+    0 18px 42px rgba(0, 0, 0, 0.5);
+}
+
+.crt-home-screen {
+  position: relative;
+  min-height: 460px;
+  padding: 34px 28px 36px;
+  border-radius: 56px / 40px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  background: radial-gradient(
+    ellipse at 50% 48%,
+    #cde8be 0%,
+    #b7d8a6 58%,
+    #8eb37d 86%,
+    #526a48 100%
+  );
+  border: 6px solid #2b2a33;
+  box-shadow: inset 0 0 36px rgba(31, 47, 18, 0.35);
+}
+
+/* Soft LCD pixel-matrix grid (not scary) */
+.crt-home-screen::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(31, 47, 18, 0.08) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(31, 47, 18, 0.08) 1px, transparent 1px);
+  background-size: 4px 4px;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.crt-title {
+  position: relative;
+  z-index: 3;
+  margin: 0;
+  font-family: var(--px);
+  font-size: clamp(32px, 6.5vw, 56px);
+  letter-spacing: 2px;
+  color: #1f2f12;
+  text-align: center;
+  text-shadow: 2px 2px 0 rgba(255, 255, 255, 0.35);
+}
+
+.crt-mid {
+  position: relative;
+  z-index: 3;
+  width: 100%;
+  max-width: 310px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.crt-nick-label {
+  font-family: var(--px);
+  font-size: 11px;
+  letter-spacing: 1.5px;
+  color: #2c421b;
+}
+
+.crt-nick-input {
+  width: 100%;
+  padding: 8px 12px;
+  text-align: center;
+  font-family: var(--px);
+  font-size: 15px;
+  color: #1f2f12;
+  background: rgba(235, 248, 224, 0.72);
+  border: 3px solid #1f2f12;
+  box-shadow: 3px 3px 0 rgba(31, 47, 18, 0.35);
+}
+
+.crt-nick-input:focus {
+  outline: none;
+  background: rgba(247, 255, 240, 0.92);
+}
+
+.crt-nick-input::placeholder {
+  color: rgba(31, 47, 18, 0.45);
+}
+
+.crt-carousel {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.crt-menu-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  background: transparent;
+  border: 0;
+  padding: 4px 16px;
+  font-family: var(--px);
+  color: #1f2f12;
+  cursor: pointer;
+  transform-origin: center;
+  transition:
+    transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    opacity 180ms ease,
+    color 150ms ease;
+}
+
+.crt-cursor {
+  display: inline-block;
+  opacity: 0;
+  transform: translateX(-6px);
+  transition: opacity 150ms ease, transform 150ms ease;
+}
+
+.crt-menu-item.is-focus {
+  font-size: clamp(22px, 3.6vw, 30px);
+  transform: scale(1.08);
+  opacity: 1;
+}
+
+.crt-menu-item.is-focus .crt-cursor {
+  opacity: 1;
+  transform: translateX(0);
+}
+
+.crt-menu-item.is-near {
+  font-size: clamp(16px, 2.5vw, 20px);
+  transform: scale(0.95);
+  opacity: 0.72;
+}
+
+.crt-menu-item.is-far {
+  font-size: clamp(13px, 2vw, 15px);
+  transform: scale(0.85);
+  opacity: 0.5;
+}
+
+.crt-menu-item:hover {
+  color: #0e1a07;
+}
