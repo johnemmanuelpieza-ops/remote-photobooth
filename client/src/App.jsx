@@ -1070,7 +1070,9 @@ export default function App() {
                   localName={displayLocalName}
                   remoteName={remoteNickname}
                 />
-                )}
+              )}
+            </>
+          )}
                 </div>
               )}
 
