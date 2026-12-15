@@ -1,5 +1,26 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
+import {
+  Camera,
+  Check,
+  Copy,
+  FlipHorizontal,
+  Home,
+  Info,
+  Link2,
+  LogOut,
+  MessageSquare,
+  Mic,
+  MicOff,
+  RotateCcw,
+  Send,
+  Sparkles,
+  Trash2,
+  User,
+  Users,
+  Video,
+  VideoOff,
+} from 'lucide-react';
 import PhotoStrip from './PhotoStrip.jsx';
 
 const RTC_CONFIG = {
@@ -35,7 +56,7 @@ function playTone(frequency, durationMs, type = 'sine', volume = 0.08) {
     osc.stop(ctx.currentTime + durationMs / 1000);
     setTimeout(() => ctx.close(), durationMs + 100);
   } catch {
-    // Ignore audio errors if blocked by browser autoplay policy
+    // Ignore audio errors
   }
 }
 
@@ -77,7 +98,14 @@ function formatChatTime(ts) {
 }
 
 export default function App() {
-  const [roomId, setRoomId] = useState(() => getRoomFromUrl());
+  const initialRoom = useMemo(() => getRoomFromUrl(), []);
+  const [activeTab, setActiveTab] = useState(() => (initialRoom ? 'room' : 'home'));
+  const [roomId, setRoomId] = useState(initialRoom);
+  const [joinCodeInput, setJoinCodeInput] = useState('');
+
+  const [nickname, setNickname] = useState(() => localStorage.getItem('booth_nick') || 'Player 1');
+  const [remoteNickname, setRemoteNickname] = useState('Player 2');
+
   const [socketConnected, setSocketConnected] = useState(false);
   const [peerCount, setPeerCount] = useState(0);
   const [rtcState, setRtcState] = useState('idle');
@@ -89,7 +117,7 @@ export default function App() {
   const [camEnabled, setCamEnabled] = useState(true);
   const [hasRemoteStream, setHasRemoteStream] = useState(false);
 
-  // Shot-by-shot photobooth state
+  // Shot-by-shot state
   const [shotCount, setShotCount] = useState(4);
   const [capturedShots, setCapturedShots] = useState([null, null, null, null]);
   const [activeSlot, setActiveSlot] = useState(null);
@@ -98,7 +126,7 @@ export default function App() {
   const [countdown, setCountdown] = useState(null);
   const [flashActive, setFlashActive] = useState(false);
 
-  // Message corner state
+  // Chat state
   const [messages, setMessages] = useState([]);
   const [chatInput, setChatInput] = useState('');
 
@@ -110,12 +138,18 @@ export default function App() {
   const localVideoRef = useRef(null);
   const remoteVideoRef = useRef(null);
   const mirroredRef = useRef(mirrored);
+  const nicknameRef = useRef(nickname);
   const captureRunIdRef = useRef(0);
   const chatEndRef = useRef(null);
 
   useEffect(() => {
     mirroredRef.current = mirrored;
   }, [mirrored]);
+
+  useEffect(() => {
+    nicknameRef.current = nickname;
+    localStorage.setItem('booth_nick', nickname);
+  }, [nickname]);
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -217,7 +251,7 @@ export default function App() {
     canvas.height = tileH;
 
     const ctx = canvas.getContext('2d');
-    ctx.fillStyle = '#0f1016';
+    ctx.fillStyle = '#2b213a';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
     const localVideo = localVideoRef.current;
@@ -233,13 +267,13 @@ export default function App() {
       drawVideoCover(ctx, remoteVideo, tileW + gap, 0, tileW, tileH, true);
 
     if (!drewRemote) {
-      ctx.fillStyle = '#181a24';
+      ctx.fillStyle = '#3b2d52';
       ctx.fillRect(tileW + gap, 0, tileW, tileH);
-      ctx.fillStyle = '#9ca3af';
-      ctx.font = '600 24px Inter, system-ui, sans-serif';
+      ctx.fillStyle = '#f9a8d4';
+      ctx.font = '700 22px "Silkscreen", monospace';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('Waiting for friend', tileW + gap + tileW / 2, tileH / 2);
+      ctx.fillText('WAITING...', tileW + gap + tileW / 2, tileH / 2);
     }
 
     return canvas.toDataURL('image/png');
@@ -273,7 +307,7 @@ export default function App() {
       }
 
       if (captureRunIdRef.current !== runId) return;
-      setCountdown('SMILE!');
+      setCountdown('SNAP!');
       setFlashActive(true);
       playTone(1046, 160, 'triangle', 0.12);
 
@@ -334,8 +368,8 @@ export default function App() {
         if (!cancelled) {
           setMediaError(
             err.name === 'NotAllowedError'
-              ? 'Camera or microphone permission was denied. Please allow access and refresh.'
-              : `Could not access camera/microphone: ${err.message}`
+              ? 'Camera blocked. Allow access & refresh.'
+              : `Camera error: ${err.message}`
           );
         }
         return;
@@ -347,19 +381,24 @@ export default function App() {
       socket.on('connect', () => {
         setSocketConnected(true);
         setRoomError('');
-        socket.emit('join-room', roomId);
+        socket.emit('join-room', {
+          roomId,
+          nickname: nicknameRef.current || 'Player 1',
+        });
       });
 
       socket.on('disconnect', () => {
         setSocketConnected(false);
       });
 
-      socket.on('room-joined', ({ peerCount: count }) => {
+      socket.on('room-joined', ({ peerCount: count, peerNickname }) => {
         setPeerCount(count);
+        if (peerNickname) setRemoteNickname(peerNickname);
       });
 
-      socket.on('peer-joined', async () => {
+      socket.on('peer-joined', async ({ nickname: peerName }) => {
         setPeerCount(2);
+        if (peerName) setRemoteNickname(peerName);
         const pc = createPeerConnection(socket, roomId);
         try {
           const offer = await pc.createOffer();
@@ -368,6 +407,10 @@ export default function App() {
         } catch (err) {
           console.error('Error creating WebRTC offer:', err);
         }
+      });
+
+      socket.on('peer-nickname-updated', ({ nickname: peerName }) => {
+        if (peerName) setRemoteNickname(peerName);
       });
 
       socket.on('webrtc-offer', async ({ offer }) => {
@@ -439,11 +482,12 @@ export default function App() {
 
       socket.on('peer-left', () => {
         setPeerCount(1);
+        setRemoteNickname('Player 2');
         closePeerConnection();
       });
 
       socket.on('room-full', () => {
-        setRoomError('This photobooth room already has 2 people.');
+        setRoomError('Room full (2/2).');
       });
     }
 
@@ -474,12 +518,29 @@ export default function App() {
     runSingleShot,
   ]);
 
-  const handleCreateRoom = () => {
-    const newId = generateRoomId();
+  const enterRoom = (targetId) => {
+    const cleanId = targetId.trim().toUpperCase();
+    if (!cleanId) return;
     const url = new URL(window.location.href);
-    url.searchParams.set('room', newId);
+    url.searchParams.set('room', cleanId);
     window.history.pushState({}, '', url);
-    setRoomId(newId);
+    setCapturedShots([null, null, null, null]);
+    setLastCapturedSlot(null);
+    setActiveSlot(null);
+    setMessages([]);
+    setRoomError('');
+    setRoomId(cleanId);
+    setActiveTab('room');
+  };
+
+  const handleCreateRoom = (e) => {
+    e?.preventDefault();
+    enterRoom(generateRoomId());
+  };
+
+  const handleJoinByCode = (e) => {
+    e.preventDefault();
+    enterRoom(joinCodeInput);
   };
 
   const handleLeaveRoom = () => {
@@ -496,6 +557,14 @@ export default function App() {
     setRoomError('');
     setMediaError('');
     setRoomId(null);
+    setActiveTab('home');
+  };
+
+  const handleNicknameChange = (val) => {
+    setNickname(val);
+    if (roomId && socketRef.current && socketConnected) {
+      socketRef.current.emit('update-nickname', { roomId, nickname: val });
+    }
   };
 
   const handleCopyLink = async () => {
@@ -545,7 +614,13 @@ export default function App() {
     } else {
       setMessages((prev) => [
         ...prev,
-        { id: String(Date.now()), text: trimmed, isMine: true, timestamp: Date.now() },
+        {
+          id: String(Date.now()),
+          senderName: nickname || 'You',
+          text: trimmed,
+          isMine: true,
+          timestamp: Date.now(),
+        },
       ]);
     }
     setChatInput('');
@@ -572,265 +647,433 @@ export default function App() {
   };
 
   const statusBadge = () => {
-    if (!roomId) return <span className="badge">Ready</span>;
-    if (roomError) return <span className="badge err">Room Full</span>;
-    if (mediaError) return <span className="badge err">Camera Error</span>;
-    if (!socketConnected) return <span className="badge warn">Connecting...</span>;
-    if (peerCount < 2) return <span className="badge warn">Waiting for friend (1/2)</span>;
-    if (rtcState === 'connected') return <span className="badge ok">Live Video Connected (2/2)</span>;
-    return <span className="badge warn">Connecting video ({rtcState})...</span>;
+    if (!roomId) return <span className="badge">IDLE</span>;
+    if (roomError) return <span className="badge err">FULL</span>;
+    if (mediaError) return <span className="badge err">NO CAM</span>;
+    if (!socketConnected) return <span className="badge warn">SYNC...</span>;
+    if (peerCount < 2) return <span className="badge warn">1/2</span>;
+    if (rtcState === 'connected') return <span className="badge ok">2/2 LIVE</span>;
+    return <span className="badge warn">LINKING</span>;
   };
+
+  const displayLocalName = nickname.trim() || 'Player 1';
 
   return (
     <div className="app">
-      <header className="header">
+      <nav className="navbar">
         <div className="brand">
-          <span style={{ fontSize: '1.5rem' }}>📸</span>
-          <h1>Remote Photobooth</h1>
+          <span className="brand-icon">
+            <Camera size={18} />
+          </span>
+          <h1>PIXEL BOOTH</h1>
         </div>
-        {statusBadge()}
-      </header>
 
-      {!roomId ? (
-        <section className="card lobby">
-          <h2>Take photobooth strips together, from anywhere</h2>
-          <p>
-            Create a private booth room and send the link to your friend. Once
-            both of you join, you&apos;ll see each other live and snap a synced
-            photo strip!
-          </p>
-          <button className="btn btn-primary" onClick={handleCreateRoom}>
-            Create Photobooth Room
-          </button>
-        </section>
-      ) : roomError ? (
-        <section className="card lobby">
-          <h2>Room is full</h2>
-          <p>{roomError}</p>
+        <div className="nav-links">
           <button
-            className="btn btn-primary"
-            onClick={() => {
-              setRoomError('');
-              handleCreateRoom();
-            }}
+            type="button"
+            className={`nav-btn ${activeTab === 'home' ? 'active' : ''}`}
+            onClick={() => setActiveTab('home')}
           >
-            Create a New Room
+            <Home size={15} />
+            <span>HOME</span>
           </button>
-        </section>
-      ) : (
-        <main className="card">
-          <div className="share-bar">
-            <span>Invite link:</span>
-            <code>{shareUrl}</code>
-            <button className="btn btn-secondary" onClick={handleCopyLink}>
-              {copied ? 'Copied!' : 'Copy Link'}
-            </button>
-            <button className="btn btn-secondary" onClick={handleLeaveRoom}>
-              Leave
-            </button>
+
+          <button
+            type="button"
+            className={`nav-btn ${activeTab === 'room' ? 'active' : ''}`}
+            onClick={() => setActiveTab('room')}
+          >
+            <Users size={15} />
+            <span>ROOM</span>
+            {roomId && <span className="live-dot" title="Active Room" />}
+          </button>
+
+          <button
+            type="button"
+            className={`nav-btn ${activeTab === 'about' ? 'active' : ''}`}
+            onClick={() => setActiveTab('about')}
+          >
+            <Info size={15} />
+            <span>ABOUT</span>
+          </button>
+        </div>
+
+        <div className="nav-status">{statusBadge()}</div>
+      </nav>
+
+      {activeTab === 'home' && (
+        <section className="card lobby">
+          <div className="pixel-hero-icon">
+            <Sparkles size={28} />
           </div>
+          <h2>NEW BOOTH</h2>
+          <p>Snap cute photo strips together from anywhere.</p>
 
-          {mediaError && (
-            <div className="error-banner">
-              <span>{mediaError}</span>
+          <form className="lobby-form" onSubmit={handleCreateRoom}>
+            <div className="input-with-icon">
+              <User size={16} />
+              <input
+                type="text"
+                maxLength={18}
+                value={nickname}
+                onChange={(e) => handleNicknameChange(e.target.value)}
+                placeholder="Your nickname"
+                className="text-input"
+              />
             </div>
-          )}
 
-          <div className="workspace-grid">
-            <div className="stage-column">
-              <div className="stage-wrapper">
-                <div className="booth-grid">
-                  <div className="video-tile">
-                    <video
-                      ref={localVideoRef}
-                      autoPlay
-                      playsInline
-                      muted
-                      className={mirrored ? 'video-mirrored' : ''}
-                    />
-                    <span className="video-label">You</span>
-                  </div>
+            <button type="submit" className="btn btn-primary btn-lg">
+              <Camera size={16} />
+              <span>{roomId ? 'NEW ROOM' : 'CREATE ROOM'}</span>
+            </button>
+          </form>
+        </section>
+      )}
 
-                  <div className="video-tile">
-                    <video
-                      ref={remoteVideoRef}
-                      autoPlay
-                      playsInline
-                      className="video-mirrored"
-                    />
-                    {!hasRemoteStream && (
-                      <div className="video-waiting">
-                        <strong>Friend</strong>
-                        <span>
-                          {peerCount === 2
-                            ? 'Connecting video stream...'
-                            : 'Waiting for friend to open the link...'}
+      {activeTab === 'about' && (
+        <section className="card about-card">
+          <h2>HOW IT WORKS</h2>
+          <div className="about-steps">
+            <div className="about-step">
+              <span className="step-icon">
+                <Home size={20} />
+              </span>
+              <strong>1. CREATE</strong>
+              <span>Set nickname & open a room.</span>
+            </div>
+            <div className="about-step">
+              <span className="step-icon">
+                <Link2 size={20} />
+              </span>
+              <strong>2. INVITE</strong>
+              <span>Send link to your friend.</span>
+            </div>
+            <div className="about-step">
+              <span className="step-icon">
+                <Camera size={20} />
+              </span>
+              <strong>3. SNAP</strong>
+              <span>Pose, retake, & save strip.</span>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {activeTab === 'room' && !roomId && (
+        <section className="card lobby">
+          <h2>JOIN ROOM</h2>
+          <p>Enter a room code or create one on Home.</p>
+
+          <form className="lobby-form" onSubmit={handleJoinByCode}>
+            <div className="input-with-icon">
+              <User size={16} />
+              <input
+                type="text"
+                maxLength={18}
+                value={nickname}
+                onChange={(e) => handleNicknameChange(e.target.value)}
+                placeholder="Your nickname"
+                className="text-input"
+              />
+            </div>
+
+            <div className="join-row">
+              <input
+                type="text"
+                maxLength={10}
+                value={joinCodeInput}
+                onChange={(e) => setJoinCodeInput(e.target.value.toUpperCase())}
+                placeholder="CODE (e.g. A1B2C3)"
+                className="text-input"
+              />
+              <button
+                type="submit"
+                className="btn btn-primary"
+                disabled={!joinCodeInput.trim()}
+              >
+                JOIN
+              </button>
+            </div>
+          </form>
+        </section>
+      )}
+
+      {roomId && (
+        <main className={`card ${activeTab !== 'room' ? 'hidden-view' : ''}`}>
+          {roomError ? (
+            <div className="lobby">
+              <h2>ROOM FULL</h2>
+              <p>{roomError}</p>
+              <button className="btn btn-primary" onClick={handleCreateRoom}>
+                NEW ROOM
+              </button>
+            </div>
+          ) : (
+            <>
+              <div className="room-top-bar">
+                <div className="share-bar">
+                  <Link2 size={15} />
+                  <code>{shareUrl}</code>
+                  <button className="btn btn-secondary btn-sm" onClick={handleCopyLink}>
+                    {copied ? <Check size={14} /> : <Copy size={14} />}
+                    <span>{copied ? 'COPIED' : 'COPY'}</span>
+                  </button>
+                </div>
+
+                <div className="nick-bar">
+                  <User size={15} />
+                  <input
+                    type="text"
+                    maxLength={18}
+                    value={nickname}
+                    onChange={(e) => handleNicknameChange(e.target.value)}
+                    placeholder="Nickname"
+                    className="text-input nick-input"
+                    aria-label="Your nickname"
+                  />
+                  <button
+                    className="btn btn-secondary btn-sm"
+                    onClick={handleLeaveRoom}
+                    title="Leave Room"
+                  >
+                    <LogOut size={14} />
+                    <span>LEAVE</span>
+                  </button>
+                </div>
+              </div>
+
+              {mediaError && (
+                <div className="error-banner">
+                  <span>{mediaError}</span>
+                </div>
+              )}
+
+              <div className="workspace-grid">
+                <div className="stage-column">
+                  <div className="stage-wrapper">
+                    <div className="booth-grid">
+                      <div className="video-tile">
+                        <video
+                          ref={localVideoRef}
+                          autoPlay
+                          playsInline
+                          muted
+                          className={mirrored ? 'video-mirrored' : ''}
+                        />
+                        <span className="video-label">{displayLocalName}</span>
+                      </div>
+
+                      <div className="video-tile">
+                        <video
+                          ref={remoteVideoRef}
+                          autoPlay
+                          playsInline
+                          className="video-mirrored"
+                        />
+                        {!hasRemoteStream && (
+                          <div className="video-waiting">
+                            <Users size={24} />
+                            <strong>{remoteNickname}</strong>
+                            <span>{peerCount === 2 ? 'LINKING...' : 'WAITING...'}</span>
+                          </div>
+                        )}
+                        <span className="video-label">{remoteNickname}</span>
+                      </div>
+                    </div>
+
+                    {countdown !== null && (
+                      <div className="countdown-overlay">
+                        <span className="shot-pill">
+                          {(activeSlot ?? 0) + 1}/{shotCount}
                         </span>
+                        <div className="countdown-number">{countdown}</div>
                       </div>
                     )}
-                    <span className="video-label">Friend</span>
+
+                    {flashActive && <div className="flash-overlay" />}
                   </div>
-                </div>
 
-                {countdown !== null && (
-                  <div className="countdown-overlay">
-                    <span className="shot-pill">
-                      Shot {(activeSlot ?? 0) + 1} of {shotCount}
-                    </span>
-                    <div className="countdown-number">{countdown}</div>
-                  </div>
-                )}
+                  <div className="controls-bar">
+                    <div className="shot-picker">
+                      <button
+                        className={`btn btn-sm ${shotCount === 3 ? 'btn-primary' : 'btn-secondary'}`}
+                        onClick={() => handleChangeShotCount(3)}
+                        disabled={isCapturing}
+                      >
+                        3 CUTS
+                      </button>
+                      <button
+                        className={`btn btn-sm ${shotCount === 4 ? 'btn-primary' : 'btn-secondary'}`}
+                        onClick={() => handleChangeShotCount(4)}
+                        disabled={isCapturing}
+                      >
+                        4 CUTS
+                      </button>
+                    </div>
 
-                {flashActive && <div className="flash-overlay" />}
-              </div>
+                    {nextEmptySlot !== -1 && (
+                      <button
+                        className="btn btn-primary"
+                        onClick={() => handleSnapSlot(nextEmptySlot)}
+                        disabled={isCapturing || Boolean(mediaError)}
+                      >
+                        <Camera size={15} />
+                        <span>
+                          {isCapturing
+                            ? `SNAP #${(activeSlot ?? 0) + 1}`
+                            : `SNAP #${nextEmptySlot + 1}`}
+                        </span>
+                      </button>
+                    )}
 
-              <div className="controls-bar">
-                <div className="shot-picker">
-                  <button
-                    className={`btn ${shotCount === 3 ? 'btn-primary' : 'btn-secondary'}`}
-                    onClick={() => handleChangeShotCount(3)}
-                    disabled={isCapturing}
-                  >
-                    3 Cuts
-                  </button>
-                  <button
-                    className={`btn ${shotCount === 4 ? 'btn-primary' : 'btn-secondary'}`}
-                    onClick={() => handleChangeShotCount(4)}
-                    disabled={isCapturing}
-                  >
-                    4 Cuts
-                  </button>
-                </div>
+                    {lastCapturedSlot !== null && !isCapturing && (
+                      <button
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => handleSnapSlot(lastCapturedSlot)}
+                        disabled={Boolean(mediaError)}
+                      >
+                        <RotateCcw size={14} />
+                        <span>RETAKE #{lastCapturedSlot + 1}</span>
+                      </button>
+                    )}
 
-                {nextEmptySlot !== -1 && (
-                  <button
-                    className="btn btn-primary"
-                    onClick={() => handleSnapSlot(nextEmptySlot)}
-                    disabled={isCapturing || Boolean(mediaError)}
-                  >
-                    {isCapturing
-                      ? `Snapping Shot #${(activeSlot ?? 0) + 1}...`
-                      : `📸 Snap Shot #${nextEmptySlot + 1}`}
-                  </button>
-                )}
+                    {capturedShots.some(Boolean) && !isCapturing && (
+                      <button
+                        className="btn btn-secondary btn-sm"
+                        onClick={handleResetAll}
+                        title="Clear all shots"
+                      >
+                        <Trash2 size={14} />
+                        <span>CLEAR</span>
+                      </button>
+                    )}
 
-                {lastCapturedSlot !== null && !isCapturing && (
-                  <button
-                    className="btn btn-secondary"
-                    onClick={() => handleSnapSlot(lastCapturedSlot)}
-                    disabled={Boolean(mediaError)}
-                  >
-                    🔄 Retake Shot #{lastCapturedSlot + 1}
-                  </button>
-                )}
-
-                {capturedShots.some(Boolean) && !isCapturing && (
-                  <button className="btn btn-secondary" onClick={handleResetAll}>
-                    🗑️ Clear All
-                  </button>
-                )}
-
-                <button className="btn btn-secondary" onClick={toggleMic}>
-                  {micEnabled ? '🎙️ Mute' : '🔇 Unmute'}
-                </button>
-                <button className="btn btn-secondary" onClick={toggleCam}>
-                  {camEnabled ? '📷 Cam Off' : '🚫 Cam On'}
-                </button>
-                <button
-                  className="btn btn-secondary"
-                  onClick={() => setMirrored((m) => !m)}
-                >
-                  {mirrored ? '🪞 Mirror: On' : '🪞 Mirror: Off'}
-                </button>
-              </div>
-            </div>
-
-            <aside className="chat-panel">
-              <div className="chat-header">
-                <h3>💬 Message Corner</h3>
-                <span className="muted-note">In case mic is down</span>
-              </div>
-
-              <div className="chat-messages">
-                {messages.length === 0 ? (
-                  <p className="chat-empty">
-                    No messages yet. Say hi or coordinate your poses here!
-                  </p>
-                ) : (
-                  messages.map((msg) => (
-                    <div
-                      key={msg.id}
-                      className={`chat-bubble ${msg.isMine ? 'mine' : 'theirs'}`}
+                    <button
+                      className="btn btn-secondary btn-sm"
+                      onClick={toggleMic}
+                      title={micEnabled ? 'Mute' : 'Unmute'}
                     >
-                      <div className="chat-meta">
-                        <strong>{msg.isMine ? 'You' : 'Friend'}</strong>
-                        <span>{formatChatTime(msg.timestamp)}</span>
-                      </div>
-                      <p>{msg.text}</p>
-                    </div>
-                  ))
-                )}
-                <div ref={chatEndRef} />
+                      {micEnabled ? <Mic size={15} /> : <MicOff size={15} />}
+                    </button>
+
+                    <button
+                      className="btn btn-secondary btn-sm"
+                      onClick={toggleCam}
+                      title={camEnabled ? 'Cam Off' : 'Cam On'}
+                    >
+                      {camEnabled ? <Video size={15} /> : <VideoOff size={15} />}
+                    </button>
+
+                    <button
+                      className={`btn btn-sm ${mirrored ? 'btn-primary' : 'btn-secondary'}`}
+                      onClick={() => setMirrored((m) => !m)}
+                      title="Mirror"
+                    >
+                      <FlipHorizontal size={15} />
+                    </button>
+                  </div>
+                </div>
+
+                <aside className="chat-panel">
+                  <div className="chat-header">
+                    <MessageSquare size={15} />
+                    <h3>CHAT</h3>
+                  </div>
+
+                  <div className="chat-messages">
+                    {messages.length === 0 ? (
+                      <p className="chat-empty">Say hi!</p>
+                    ) : (
+                      messages.map((msg) => (
+                        <div
+                          key={msg.id}
+                          className={`chat-bubble ${msg.isMine ? 'mine' : 'theirs'}`}
+                        >
+                          <div className="chat-meta">
+                            <strong>
+                              {msg.isMine
+                                ? displayLocalName
+                                : msg.senderName || remoteNickname}
+                            </strong>
+                            <span>{formatChatTime(msg.timestamp)}</span>
+                          </div>
+                          <p>{msg.text}</p>
+                        </div>
+                      ))
+                    )}
+                    <div ref={chatEndRef} />
+                  </div>
+
+                  <form className="chat-form" onSubmit={handleSendMessage}>
+                    <input
+                      type="text"
+                      value={chatInput}
+                      onChange={(e) => setChatInput(e.target.value)}
+                      placeholder="Message..."
+                      maxLength={500}
+                      className="text-input"
+                    />
+                    <button
+                      type="submit"
+                      className="btn btn-primary btn-sm"
+                      disabled={!chatInput.trim()}
+                      aria-label="Send"
+                    >
+                      <Send size={14} />
+                    </button>
+                  </form>
+                </aside>
               </div>
 
-              <form className="chat-form" onSubmit={handleSendMessage}>
-                <input
-                  type="text"
-                  value={chatInput}
-                  onChange={(e) => setChatInput(e.target.value)}
-                  placeholder="Type a message..."
-                  maxLength={500}
-                  className="text-input"
-                />
-                <button type="submit" className="btn btn-primary" disabled={!chatInput.trim()}>
-                  Send
-                </button>
-              </form>
-            </aside>
-          </div>
-
-          <section className="captured-section">
-            <div className="captured-header">
-              <h3>
-                Shot Slots ({capturedShots.filter(Boolean).length}/{shotCount})
-              </h3>
-              <span className="muted-note">
-                Click Retake on any shot to re-shoot just that frame!
-              </span>
-            </div>
-            <div className="captured-grid">
-              {capturedShots.map((src, idx) => (
-                <div className="captured-card" key={idx}>
-                  {src ? (
-                    <>
-                      <img src={src} alt={`Photobooth shot ${idx + 1}`} />
-                      <span className="shot-badge">#{idx + 1}</span>
-                      <button
-                        className="slot-action-btn"
-                        onClick={() => handleSnapSlot(idx)}
-                        disabled={isCapturing || Boolean(mediaError)}
-                      >
-                        🔄 Retake #{idx + 1}
-                      </button>
-                    </>
-                  ) : (
-                    <div className="empty-shot-slot">
-                      <span>Shot #{idx + 1}</span>
-                      <button
-                        className="btn btn-secondary"
-                        onClick={() => handleSnapSlot(idx)}
-                        disabled={isCapturing || Boolean(mediaError)}
-                      >
-                        📸 Snap #{idx + 1}
-                      </button>
-                    </div>
-                  )}
+              <section className="captured-section">
+                <div className="captured-header">
+                  <h3>
+                    SHOTS ({capturedShots.filter(Boolean).length}/{shotCount})
+                  </h3>
                 </div>
-              ))}
-            </div>
-          </section>
+                <div className="captured-grid">
+                  {capturedShots.map((src, idx) => (
+                    <div className="captured-card" key={idx}>
+                      {src ? (
+                        <>
+                          <img src={src} alt={`Shot ${idx + 1}`} />
+                          <span className="shot-badge">#{idx + 1}</span>
+                          <button
+                            className="slot-action-btn"
+                            onClick={() => handleSnapSlot(idx)}
+                            disabled={isCapturing || Boolean(mediaError)}
+                          >
+                            <RotateCcw size={12} />
+                            <span>RETAKE</span>
+                          </button>
+                        </>
+                      ) : (
+                        <div className="empty-shot-slot">
+                          <span>#{idx + 1}</span>
+                          <button
+                            className="btn btn-secondary btn-sm"
+                            onClick={() => handleSnapSlot(idx)}
+                            disabled={isCapturing || Boolean(mediaError)}
+                          >
+                            <Camera size={14} />
+                            <span>SNAP</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </section>
 
-          {allShotsDone && !isCapturing && <PhotoStrip frames={capturedShots} />}
+              {allShotsDone && !isCapturing && (
+                <PhotoStrip
+                  frames={capturedShots}
+                  localName={displayLocalName}
+                  remoteName={remoteNickname}
+                />
+              )}
+            </>
+          )}
         </main>
       )}
     </div>

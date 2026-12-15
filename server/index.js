@@ -35,7 +35,14 @@ app.get('*', (req, res, next) => {
 io.on('connection', (socket) => {
   console.log(`Socket connected: ${socket.id}`);
 
-  socket.on('join-room', (roomId) => {
+  socket.on('join-room', (payload) => {
+    const roomId = typeof payload === 'string' ? payload : payload?.roomId;
+    const rawName = typeof payload === 'object' ? payload?.nickname : '';
+    const nickname =
+      typeof rawName === 'string' && rawName.trim()
+        ? rawName.trim().slice(0, 18)
+        : 'Player';
+
     if (!roomId || typeof roomId !== 'string') return;
 
     const room = io.sockets.adapter.rooms.get(roomId);
@@ -46,19 +53,46 @@ io.on('connection', (socket) => {
       return;
     }
 
+    // Find existing peer's nickname if someone is already in the room
+    let peerNickname = '';
+    if (room) {
+      for (const existingId of room) {
+        const existingSocket = io.sockets.sockets.get(existingId);
+        if (existingSocket?.data?.nickname) {
+          peerNickname = existingSocket.data.nickname;
+        }
+      }
+    }
+
     socket.join(roomId);
     socket.data.roomId = roomId;
+    socket.data.nickname = nickname;
 
     const updatedSize = numClients + 1;
     socket.emit('room-joined', {
       roomId,
       isInitiator: updatedSize === 1,
       peerCount: updatedSize,
+      peerNickname,
     });
 
     // Notify existing peer in the room that someone joined
-    socket.to(roomId).emit('peer-joined', { peerId: socket.id });
-    console.log(`Socket ${socket.id} joined room ${roomId} (${updatedSize}/2)`);
+    socket.to(roomId).emit('peer-joined', { peerId: socket.id, nickname });
+    console.log(`Socket ${socket.id} (${nickname}) joined room ${roomId} (${updatedSize}/2)`);
+  });
+
+  socket.on('update-nickname', ({ roomId, nickname }) => {
+    const clean =
+      typeof nickname === 'string' && nickname.trim()
+        ? nickname.trim().slice(0, 18)
+        : 'Player';
+    socket.data.nickname = clean;
+    if (roomId) {
+      socket.to(roomId).emit('peer-nickname-updated', {
+        peerId: socket.id,
+        nickname: clean,
+      });
+    }
   });
 
   // WebRTC signaling relays
@@ -102,6 +136,7 @@ io.on('connection', (socket) => {
     io.to(roomId).emit('chat-message', {
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       senderId: socket.id,
+      senderName: socket.data.nickname || 'Player',
       text: trimmed,
       timestamp: Date.now(),
     });

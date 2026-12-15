@@ -1,18 +1,19 @@
 import { useEffect, useState } from 'react';
+import { Download } from 'lucide-react';
 
 const STRIP_THEMES = [
-  { id: 'white', label: 'Classic White', bg: '#ffffff', text: '#18181b', border: '#e4e4e7' },
-  { id: 'black', label: 'Midnight Black', bg: '#11131a', text: '#f4f4f5', border: '#27272a' },
-  { id: 'pink', label: 'Blush Pink', bg: '#ffd6e4', text: '#831843', border: '#fbcfe8' },
-  { id: 'sky', label: 'Sky Pastel', bg: '#dbeafe', text: '#1e3a8a', border: '#bfdbfe' },
-  { id: 'matcha', label: 'Matcha Cream', bg: '#e6f4ea', text: '#14532d', border: '#bbf7d0' },
-  { id: 'film', label: 'Retro Film', bg: '#181512', text: '#fde68a', border: '#3f3a34', filmHoles: true },
+  { id: 'white', label: 'Milk', bg: '#fffdf9', text: '#2b213a', border: '#2b213a' },
+  { id: 'pink', label: 'Berry', bg: '#ffd6e4', text: '#6b1d45', border: '#2b213a' },
+  { id: 'sky', label: 'Sky', bg: '#dbeafe', text: '#1e3a8a', border: '#2b213a' },
+  { id: 'matcha', label: 'Mint', bg: '#dcfce7', text: '#14532d', border: '#2b213a' },
+  { id: 'butter', label: 'Butter', bg: '#fef3c7', text: '#78350f', border: '#2b213a' },
+  { id: 'film', label: 'Night', bg: '#1e1b2e', text: '#fde68a', border: '#2b213a', filmHoles: true },
 ];
 
 const BORDER_STYLES = {
   slim: { padX: 24, padTop: 24, gap: 14, footer: 84 },
-  classic: { padX: 38, padTop: 38, gap: 20, footer: 108 },
-  polaroid: { padX: 48, padTop: 48, gap: 24, footer: 136 },
+  classic: { padX: 36, padTop: 36, gap: 20, footer: 104 },
+  polaroid: { padX: 46, padTop: 46, gap: 24, footer: 130 },
 };
 
 function loadImage(src) {
@@ -32,11 +33,36 @@ function formatDateStamp() {
   return `${y}.${m}.${d}`;
 }
 
-export default function PhotoStrip({ frames }) {
-  const [themeId, setThemeId] = useState('white');
+function drawNameTag(ctx, label, x, y, alignRight = false) {
+  if (!label) return;
+  ctx.save();
+  ctx.font = '700 18px "Silkscreen", monospace';
+  const paddingX = 12;
+  const boxH = 28;
+  const textW = ctx.measureText(label).width;
+  const boxW = textW + paddingX * 2;
+  const boxX = alignRight ? x - boxW : x;
+  const boxY = y - boxH;
+
+  ctx.fillStyle = 'rgba(43, 33, 58, 0.86)';
+  ctx.fillRect(boxX, boxY, boxW, boxH);
+  ctx.strokeStyle = '#fffdf9';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(boxX, boxY, boxW, boxH);
+
+  ctx.fillStyle = '#fffdf9';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(label, boxX + paddingX, boxY + boxH / 2 + 1);
+  ctx.restore();
+}
+
+export default function PhotoStrip({ frames, localName = 'You', remoteName = 'Friend' }) {
+  const [themeId, setThemeId] = useState('pink');
   const [borderStyle, setBorderStyle] = useState('classic');
-  const [caption, setCaption] = useState('Remote Photobooth');
+  const [caption, setCaption] = useState('PIXEL BOOTH');
   const [showDate, setShowDate] = useState(true);
+  const [showNames, setShowNames] = useState(true);
   const [stripUrl, setStripUrl] = useState('');
 
   useEffect(() => {
@@ -75,14 +101,14 @@ export default function PhotoStrip({ frames }) {
       ctx.fillStyle = theme.bg;
       ctx.fillRect(0, 0, stripWidth, stripHeight);
 
-      // Subtle outer border
+      // Pixel frame border
       ctx.strokeStyle = theme.border;
-      ctx.lineWidth = 4;
-      ctx.strokeRect(2, 2, stripWidth - 4, stripHeight - 4);
+      ctx.lineWidth = 6;
+      ctx.strokeRect(3, 3, stripWidth - 6, stripHeight - 6);
 
-      // Optional film sprocket holes
+      // Optional film holes
       if (theme.filmHoles) {
-        ctx.fillStyle = '#09090b';
+        ctx.fillStyle = '#0d0b14';
         const holeW = 12;
         const holeH = 18;
         for (let y = 24; y < stripHeight - 24; y += 36) {
@@ -91,13 +117,22 @@ export default function PhotoStrip({ frames }) {
         }
       }
 
-      // Draw each captured frame
+      // Draw shots
       images.forEach((img, index) => {
         const y = spacing.padTop + index * (photoHeight + spacing.gap);
         ctx.drawImage(img, spacing.padX, y, photoWidth, photoHeight);
+        ctx.strokeStyle = theme.border;
+        ctx.lineWidth = 3;
+        ctx.strokeRect(spacing.padX, y, photoWidth, photoHeight);
+
+        if (showNames) {
+          const tagY = y + photoHeight - 10;
+          drawNameTag(ctx, localName || 'You', spacing.padX + 10, tagY, false);
+          drawNameTag(ctx, remoteName || 'Friend', spacing.padX + photoWidth - 10, tagY, true);
+        }
       });
 
-      // Footer caption & date
+      // Footer
       const footerTop = stripHeight - spacing.footer;
       const trimmedCaption = caption.trim();
       ctx.fillStyle = theme.text;
@@ -105,18 +140,18 @@ export default function PhotoStrip({ frames }) {
       ctx.textBaseline = 'middle';
 
       if (trimmedCaption && showDate) {
-        ctx.font = '700 28px Inter, system-ui, sans-serif';
+        ctx.font = '700 24px "Silkscreen", monospace';
         ctx.fillText(trimmedCaption, stripWidth / 2, footerTop + spacing.footer * 0.38, photoWidth);
-        ctx.globalAlpha = 0.72;
-        ctx.font = '500 18px Inter, system-ui, sans-serif';
+        ctx.globalAlpha = 0.78;
+        ctx.font = '600 16px "Silkscreen", monospace';
         ctx.fillText(formatDateStamp(), stripWidth / 2, footerTop + spacing.footer * 0.72);
         ctx.globalAlpha = 1;
       } else if (trimmedCaption) {
-        ctx.font = '700 30px Inter, system-ui, sans-serif';
+        ctx.font = '700 26px "Silkscreen", monospace';
         ctx.fillText(trimmedCaption, stripWidth / 2, footerTop + spacing.footer * 0.5, photoWidth);
       } else if (showDate) {
-        ctx.globalAlpha = 0.8;
-        ctx.font = '600 20px Inter, system-ui, sans-serif';
+        ctx.globalAlpha = 0.85;
+        ctx.font = '600 18px "Silkscreen", monospace';
         ctx.fillText(formatDateStamp(), stripWidth / 2, footerTop + spacing.footer * 0.5);
         ctx.globalAlpha = 1;
       }
@@ -130,13 +165,13 @@ export default function PhotoStrip({ frames }) {
     return () => {
       cancelled = true;
     };
-  }, [frames, themeId, borderStyle, caption, showDate]);
+  }, [frames, themeId, borderStyle, caption, showDate, showNames, localName, remoteName]);
 
   const handleDownload = () => {
     if (!stripUrl) return;
     const link = document.createElement('a');
     link.href = stripUrl;
-    link.download = `photobooth-strip-${formatDateStamp()}.png`;
+    link.download = `pixel-booth-${formatDateStamp()}.png`;
     link.click();
   };
 
@@ -145,9 +180,10 @@ export default function PhotoStrip({ frames }) {
   return (
     <section className="strip-section">
       <div className="captured-header">
-        <h3>Your Photo Strip ({frames.length} Cuts)</h3>
+        <h3>STRIP</h3>
         <button className="btn btn-primary" onClick={handleDownload} disabled={!stripUrl}>
-          ⬇️ Download PNG Strip
+          <Download size={16} />
+          <span>SAVE PNG</span>
         </button>
       </div>
 
@@ -156,7 +192,7 @@ export default function PhotoStrip({ frames }) {
           {stripUrl && (
             <img
               src={stripUrl}
-              alt="Customized photobooth strip"
+              alt="Photo strip preview"
               className="strip-preview-img"
             />
           )}
@@ -164,7 +200,7 @@ export default function PhotoStrip({ frames }) {
 
         <div className="strip-customizer">
           <div className="custom-group">
-            <label>Frame Theme</label>
+            <label>THEME</label>
             <div className="theme-swatches">
               {STRIP_THEMES.map((t) => (
                 <button
@@ -172,7 +208,6 @@ export default function PhotoStrip({ frames }) {
                   type="button"
                   className={`swatch-btn ${themeId === t.id ? 'active' : ''}`}
                   onClick={() => setThemeId(t.id)}
-                  title={t.label}
                 >
                   <span
                     className="swatch-dot"
@@ -185,7 +220,7 @@ export default function PhotoStrip({ frames }) {
           </div>
 
           <div className="custom-group">
-            <label>Border Style</label>
+            <label>BORDER</label>
             <div className="border-pills">
               {['slim', 'classic', 'polaroid'].map((style) => (
                 <button
@@ -194,33 +229,44 @@ export default function PhotoStrip({ frames }) {
                   className={`btn ${borderStyle === style ? 'btn-primary' : 'btn-secondary'}`}
                   onClick={() => setBorderStyle(style)}
                 >
-                  {style.charAt(0).toUpperCase() + style.slice(1)}
+                  {style.toUpperCase()}
                 </button>
               ))}
             </div>
           </div>
 
           <div className="custom-group">
-            <label htmlFor="strip-caption">Bottom Caption</label>
+            <label htmlFor="strip-caption">CAPTION</label>
             <input
               id="strip-caption"
               type="text"
-              maxLength={40}
+              maxLength={32}
               value={caption}
               onChange={(e) => setCaption(e.target.value)}
-              placeholder="Write a caption..."
+              placeholder="PIXEL BOOTH"
               className="text-input"
             />
           </div>
 
-          <label className="checkbox-row">
-            <input
-              type="checkbox"
-              checked={showDate}
-              onChange={(e) => setShowDate(e.target.checked)}
-            />
-            <span>Include date stamp ({formatDateStamp()})</span>
-          </label>
+          <div className="toggle-row">
+            <label className="checkbox-row">
+              <input
+                type="checkbox"
+                checked={showNames}
+                onChange={(e) => setShowNames(e.target.checked)}
+              />
+              <span>SHOW NAMES</span>
+            </label>
+
+            <label className="checkbox-row">
+              <input
+                type="checkbox"
+                checked={showDate}
+                onChange={(e) => setShowDate(e.target.checked)}
+              />
+              <span>DATE</span>
+            </label>
+          </div>
         </div>
       </div>
     </section>
