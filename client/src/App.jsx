@@ -22,6 +22,8 @@ import {
   VideoOff,
 } from './icons.jsx';
 import PhotoStrip from './PhotoStrip.jsx';
+import CrtHome3D from './CrtHome3D.jsx';
+import { playPs2Confirm, playTone } from './sound.js';
 
 const RTC_CONFIG = {
   iceServers: [
@@ -37,27 +39,6 @@ function generateRoomId() {
 function getRoomFromUrl() {
   const params = new URLSearchParams(window.location.search);
   return params.get('room');
-}
-
-function playTone(frequency, durationMs, type = 'sine', volume = 0.08) {
-  try {
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    if (!AudioCtx) return;
-    const ctx = new AudioCtx();
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = type;
-    osc.frequency.value = frequency;
-    gain.gain.setValueAtTime(volume, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + durationMs / 1000);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start();
-    osc.stop(ctx.currentTime + durationMs / 1000);
-    setTimeout(() => ctx.close(), durationMs + 100);
-  } catch {
-    // Ignore audio errors
-  }
 }
 
 function drawVideoCover(ctx, video, dx, dy, dWidth, dHeight, mirror) {
@@ -102,7 +83,6 @@ export default function App() {
   const [activeTab, setActiveTab] = useState(() => (initialRoom ? 'room' : 'home'));
   const [roomId, setRoomId] = useState(initialRoom);
   const [joinCodeInput, setJoinCodeInput] = useState('');
-  const [carouselIdx, setCarouselIdx] = useState(0);
 
   const [nickname, setNickname] = useState(() => localStorage.getItem('booth_nick') || 'Player 1');
   const [remoteNickname, setRemoteNickname] = useState('Player 2');
@@ -536,6 +516,7 @@ export default function App() {
 
   const handleCreateRoom = (e) => {
     e?.preventDefault();
+    playPs2Confirm();
     enterRoom(generateRoomId());
   };
 
@@ -659,14 +640,8 @@ export default function App() {
 
   const displayLocalName = nickname.trim() || 'Player 1';
 
-  const homeItems = [
-    { id: 'new', label: 'New Room', action: () => handleCreateRoom() },
-    { id: 'about', label: 'About', action: () => setActiveTab('about') },
-    { id: 'room', label: roomId ? 'Room ●' : 'Room', action: () => setActiveTab('room') },
-  ];
-
   return (
-    <div className="app">
+    <div className={`app ${activeTab === 'home' ? 'is-home' : ''}`}>
       {activeTab !== 'home' && (
         <nav className="navbar">
           <div className="brand">
@@ -711,48 +686,14 @@ export default function App() {
       )}
 
       {activeTab === 'home' && (
-        <section className="crt-home-wrap">
-          <div className="crt-home-screen">
-            <h1 className="crt-title">Pixel Booth</h1>
-
-            <div className="crt-mid">
-              <label className="crt-nick-label" htmlFor="home-nick">
-                NICKNAME
-              </label>
-              <input
-                id="home-nick"
-                type="text"
-                maxLength={18}
-                value={nickname}
-                onChange={(e) => handleNicknameChange(e.target.value)}
-                placeholder="YOUR NAME..."
-                className="crt-nick-input"
-              />
-            </div>
-
-            <nav className="crt-carousel" aria-label="Main Menu">
-              {homeItems.map((item, idx) => {
-                const dist = Math.abs(idx - carouselIdx);
-                const stateClass = dist === 0 ? 'is-focus' : dist === 1 ? 'is-near' : 'is-far';
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    className={`crt-menu-item ${stateClass}`}
-                    onMouseEnter={() => setCarouselIdx(idx)}
-                    onFocus={() => setCarouselIdx(idx)}
-                    onClick={item.action}
-                  >
-                    <span className="crt-cursor" aria-hidden="true">
-                      &gt;
-                    </span>
-                    <span>{item.label}</span>
-                  </button>
-                );
-              })}
-            </nav>
-          </div>
-        </section>
+        <CrtHome3D
+          nickname={nickname}
+          onNicknameChange={handleNicknameChange}
+          onNewRoom={() => handleCreateRoom()}
+          onAbout={() => setActiveTab('about')}
+          onRoom={() => setActiveTab('room')}
+          hasActiveRoom={Boolean(roomId)}
+        />
       )}
 
       {activeTab === 'about' && (

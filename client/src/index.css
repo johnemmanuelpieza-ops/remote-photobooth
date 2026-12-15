@@ -627,161 +627,135 @@ body {
   box-shadow: inset 0 0 0 2px var(--paper);
 }
 
-/* ---------- Home: Cozy Curved CRT LCD Screen + Carousel ---------- */
-.crt-home-wrap {
-  max-width: 720px;
-  margin: 28px auto 0;
-  padding: 18px;
-  background: var(--bezel);
-  border-radius: 36px / 28px;
+/* ---------- Home: Full-Viewport 3D PS2 + Curved CRT Screen ---------- */
+.app.is-home {
+  max-width: 100%;
+  min-height: 100dvh;
+  padding: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.crt3d-stage {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.crt3d-frame {
+  position: relative;
+  width: min(94vw, calc(88dvh * 4 / 3), 1040px);
+  aspect-ratio: 4 / 3;
+  padding: 14px;
+  border-radius: 30px / 24px;
+  background: linear-gradient(160deg, #3c3d49 0%, #24252e 60%, #17181f 100%);
+  border: 3px solid #121318;
   box-shadow:
-    inset 0 3px 0 rgba(255, 255, 255, 0.14),
-    inset 0 -5px 0 var(--bezel-lo),
-    0 18px 42px rgba(0, 0, 0, 0.5);
+    inset 0 2px 0 rgba(255, 255, 255, 0.14),
+    inset 0 -4px 0 rgba(0, 0, 0, 0.45),
+    0 24px 60px rgba(0, 0, 0, 0.65);
 }
 
-.crt-home-screen {
-  position: relative;
-  min-height: 460px;
-  padding: 34px 28px 36px;
-  border-radius: 56px / 40px;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: space-between;
-  background: radial-gradient(
-    ellipse at 50% 48%,
-    #cde8be 0%,
-    #b7d8a6 58%,
-    #8eb37d 86%,
-    #526a48 100%
-  );
-  border: 6px solid #2b2a33;
-  box-shadow: inset 0 0 36px rgba(31, 47, 18, 0.35);
+.crt3d-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  border-radius: 20px / 16px;
 }
 
-/* Soft LCD pixel-matrix grid (not scary) */
-.crt-home-screen::after {
-  content: '';
+.crt3d-overlay {
   position: absolute;
-  inset: 0;
-  background-image:
-    linear-gradient(rgba(31, 47, 18, 0.08) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(31, 47, 18, 0.08) 1px, transparent 1px);
-  background-size: 4px 4px;
+  inset: 14px;
   pointer-events: none;
-  z-index: 2;
 }
 
-.crt-title {
-  position: relative;
-  z-index: 3;
-  margin: 0;
-  font-family: var(--px);
-  font-size: clamp(32px, 6.5vw, 56px);
-  letter-spacing: 2px;
-  color: #1f2f12;
-  text-align: center;
-  text-shadow: 2px 2px 0 rgba(255, 255, 255, 0.35);
-}
-
-.crt-mid {
-  position: relative;
-  z-index: 3;
-  width: 100%;
-  max-width: 310px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-}
-
-.crt-nick-label {
-  font-family: var(--px);
-  font-size: 11px;
-  letter-spacing: 1.5px;
-  color: #2c421b;
-}
-
-.crt-nick-input {
-  width: 100%;
-  padding: 8px 12px;
-  text-align: center;
-  font-family: var(--px);
-  font-size: 15px;
-  color: #1f2f12;
-  background: rgba(235, 248, 224, 0.72);
-  border: 3px solid #1f2f12;
-  box-shadow: 3px 3px 0 rgba(31, 47, 18, 0.35);
-}
-
-.crt-nick-input:focus {
-  outline: none;
-  background: rgba(247, 255, 240, 0.92);
-}
-
-.crt-nick-input::placeholder {
-  color: rgba(31, 47, 18, 0.45);
-}
-
-.crt-carousel {
-  position: relative;
-  z-index: 3;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  margin-top: 4px;
-}
-
-.crt-menu-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
+.crt3d-nick-hit {
+  position: absolute;
+  top: 43.5%;
+  left: 50%;
+  width: 39%;
+  height: 8.5%;
+  transform: translate(-50%, -50%);
   background: transparent;
   border: 0;
-  padding: 4px 16px;
+  color: transparent;
+  caret-color: transparent;
+  text-align: center;
   font-family: var(--px);
-  color: #1f2f12;
+  font-size: 18px;
+  cursor: text;
+  pointer-events: auto;
+}
+
+.crt3d-nick-hit:focus {
+  outline: none;
+}
+
+.crt3d-hit-btn {
+  position: absolute;
+  left: 50%;
+  width: 44%;
+  height: 7.5%;
+  transform: translate(-50%, -50%);
+  background: transparent;
+  border: 0;
+  color: transparent;
+  font-size: 0;
   cursor: pointer;
-  transform-origin: center;
-  transition:
-    transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
-    opacity 180ms ease,
-    color 150ms ease;
+  pointer-events: auto;
 }
 
-.crt-cursor {
-  display: inline-block;
-  opacity: 0;
-  transform: translateX(-6px);
-  transition: opacity 150ms ease, transform 150ms ease;
+.crt3d-hit-btn:focus-visible {
+  outline: 2px dashed rgba(24, 41, 19, 0.6);
 }
 
-.crt-menu-item.is-focus {
-  font-size: clamp(22px, 3.6vw, 30px);
-  transform: scale(1.08);
-  opacity: 1;
+.crt3d-hit-0 { top: 64.6%; }
+.crt3d-hit-1 { top: 72.7%; }
+.crt3d-hit-2 { top: 78.7%; }
+
+.crt3d-sfx-btn {
+  position: absolute;
+  right: 18px;
+  bottom: 14px;
+  padding: 4px 9px;
+  font-family: var(--px);
+  font-size: 9px;
+  color: #182913;
+  background: rgba(210, 238, 196, 0.68);
+  border: 2px solid #182913;
+  cursor: pointer;
+  pointer-events: auto;
 }
 
-.crt-menu-item.is-focus .crt-cursor {
-  opacity: 1;
-  transform: translateX(0);
+.crt3d-sfx-btn:hover {
+  background: rgba(235, 255, 224, 0.92);
 }
 
-.crt-menu-item.is-near {
-  font-size: clamp(16px, 2.5vw, 20px);
-  transform: scale(0.95);
-  opacity: 0.72;
+.crt-home-fallback {
+  max-width: 520px;
+  margin: 40px auto;
+  padding: 28px;
+  text-align: center;
+  background: #b7d8a6;
+  color: #182913;
+  border: 6px solid #2b2a33;
+  border-radius: 20px;
 }
 
-.crt-menu-item.is-far {
-  font-size: clamp(13px, 2vw, 15px);
-  transform: scale(0.85);
-  opacity: 0.5;
+.crt-fallback-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 18px;
 }
 
-.crt-menu-item:hover {
-  color: #0e1a07;
+.crt-fallback-nav button {
+  background: transparent;
+  border: 0;
+  font-family: var(--px);
+  font-size: 18px;
+  color: #182913;
+  cursor: pointer;
 }
