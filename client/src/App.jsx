@@ -650,56 +650,6 @@ export default function App() {
 
   return (
     <div className={`app ${isTvPage ? 'is-tv-page' : ''}`}>
-      {!isTvPage && (
-        <nav className="navbar">
-          <div className="navbar-inner">
-            <div className="brand">
-              <span className="brand-icon">
-                <Camera size={16} />
-              </span>
-              <h1>PIXEL BOOTH</h1>
-            </div>
-
-            <div className="nav-links">
-              <button
-                type="button"
-                className={`nav-btn ${activeTab === 'home' ? 'active' : ''}`}
-                onClick={() => switchTab('home')}
-                onMouseEnter={playPs2Hover}
-              >
-                <span className={`hw-led ${activeTab === 'home' ? 'on' : ''}`} />
-                <Home size={14} />
-                <span>HOME</span>
-              </button>
-
-              <button
-                type="button"
-                className={`nav-btn ${activeTab === 'room' ? 'active' : ''}`}
-                onClick={() => switchTab('room')}
-                onMouseEnter={playPs2Hover}
-              >
-                <span className={`hw-led ${activeTab === 'room' ? 'on' : ''}`} />
-                <Users size={14} />
-                <span>ROOM</span>
-              </button>
-
-              <button
-                type="button"
-                className={`nav-btn ${activeTab === 'about' ? 'active' : ''}`}
-                onClick={() => switchTab('about')}
-                onMouseEnter={playPs2Hover}
-              >
-                <span className={`hw-led ${activeTab === 'about' ? 'on' : ''}`} />
-                <Info size={14} />
-                <span>ABOUT</span>
-              </button>
-            </div>
-
-            <div className="nav-status">{statusBadge()}</div>
-          </div>
-        </nav>
-      )}
-
       {activeTab === 'home' && (
         <CrtHome3D
           nickname={nickname}
@@ -872,234 +822,291 @@ export default function App() {
       )}
 
       {roomId && (
-        <main className={`tv-studio-cabinet ${activeTab !== 'room' ? 'hidden-view' : ''}`}>
-          <div className="tv-studio-faceplate">
-            {roomError ? (
-              <div className="lobby">
-                <h2>ROOM FULL</h2>
-                <p>{roomError}</p>
-                <button className="btn btn-primary" onClick={handleCreateRoom}>
-                  NEW ROOM
-                </button>
-              </div>
-            ) : (
-              <>
-              <div className="room-top-bar">
-                <div className="share-bar">
-                  <Link2 size={15} />
-                  <code>{shareUrl}</code>
-                  <button className="btn btn-secondary btn-sm" onClick={handleCopyLink}>
-                    {copied ? <Check size={14} /> : <Copy size={14} />}
-                    <span>{copied ? 'COPIED' : 'COPY'}</span>
-                  </button>
-                </div>
+        <main className={`studio-room-wrap ${activeTab !== 'room' ? 'hidden-view' : ''}`}>
+          <div className="studio-tv-shell">
+            <div className="crt3d-antennas" aria-hidden="true">
+              <div className="crt3d-antenna-base" />
+              <span className="crt3d-antenna crt3d-antenna-l" />
+              <span className="crt3d-antenna crt3d-antenna-r" />
+            </div>
 
-                <div className="nick-bar">
-                  <User size={15} />
-                  <input
-                    type="text"
-                    maxLength={18}
-                    value={nickname}
-                    onChange={(e) => handleNicknameChange(e.target.value)}
-                    placeholder="Nickname"
-                    className="text-input nick-input"
-                    aria-label="Your nickname"
-                  />
-                  <button
-                    className="btn btn-secondary btn-sm"
-                    onClick={handleLeaveRoom}
-                    title="Leave Room"
-                  >
-                    <LogOut size={14} />
-                    <span>LEAVE</span>
-                  </button>
-                </div>
-              </div>
-
-              {mediaError && (
-                <div className="error-banner">
-                  <span>{mediaError}</span>
-                </div>
-              )}
-
-              <div className="workspace-grid">
-                <div className="stage-column">
-                  <div className="stage-wrapper">
-                    <div className="booth-grid">
-                      <div className="video-tile">
-                        <video
-                          ref={localVideoRef}
-                          autoPlay
-                          playsInline
-                          muted
-                          className={mirrored ? 'video-mirrored' : ''}
-                        />
-                        <span className="video-label">{displayLocalName}</span>
+            <div className="studio-tv-cabinet">
+              {/* Left: Recessed Champagne Monitor Bay + Controls */}
+              <div className="studio-monitor-bay">
+                {roomError ? (
+                  <div className="lobby">
+                    <h2>ROOM FULL</h2>
+                    <p>{roomError}</p>
+                    <button className="btn btn-primary" onClick={handleCreateRoom}>
+                      NEW ROOM
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    <div className="studio-hud-strip">
+                      <div className="share-bar">
+                        <Link2 size={14} />
+                        <code>{shareUrl}</code>
+                        <button className="btn btn-secondary btn-sm" onClick={handleCopyLink}>
+                          {copied ? <Check size={13} /> : <Copy size={13} />}
+                          <span>{copied ? 'COPIED' : 'COPY'}</span>
+                        </button>
                       </div>
 
-                      <div className="video-tile">
-                        <video
-                          ref={remoteVideoRef}
-                          autoPlay
-                          playsInline
-                          className="video-mirrored"
+                      <div className="nick-bar">
+                        <User size={14} />
+                        <input
+                          type="text"
+                          maxLength={18}
+                          value={nickname}
+                          onChange={(e) => handleNicknameChange(e.target.value)}
+                          placeholder="Nickname"
+                          className="text-input nick-input"
+                          aria-label="Your nickname"
                         />
-                        {!hasRemoteStream && (
-                          <div className="video-waiting">
-                            <Users size={24} />
-                            <strong>{remoteNickname}</strong>
-                            <span>{peerCount === 2 ? 'LINKING...' : 'WAITING...'}</span>
-                          </div>
-                        )}
-                        <span className="video-label">{remoteNickname}</span>
                       </div>
+
+                      {statusBadge()}
                     </div>
 
-                    {countdown !== null && (
-                      <div className="countdown-overlay">
-                        <span className="shot-pill">
-                          {(activeSlot ?? 0) + 1}/{shotCount}
-                        </span>
-                        <div className="countdown-number">{countdown}</div>
+                    {mediaError && (
+                      <div className="error-banner">
+                        <span>{mediaError}</span>
                       </div>
                     )}
 
-                    {flashActive && <div className="flash-overlay" />}
-                  </div>
-
-                  <div className="controls-bar">
-                    <div className="shot-picker">
-                      <button
-                        className={`btn btn-sm ${shotCount === 3 ? 'btn-primary' : 'btn-secondary'}`}
-                        onClick={() => handleChangeShotCount(3)}
-                        disabled={isCapturing}
-                      >
-                        3 CUTS
-                      </button>
-                      <button
-                        className={`btn btn-sm ${shotCount === 4 ? 'btn-primary' : 'btn-secondary'}`}
-                        onClick={() => handleChangeShotCount(4)}
-                        disabled={isCapturing}
-                      >
-                        4 CUTS
-                      </button>
-                    </div>
-
-                    {nextEmptySlot !== -1 && (
-                      <button
-                        className="btn btn-primary"
-                        onClick={() => handleSnapSlot(nextEmptySlot)}
-                        disabled={isCapturing || Boolean(mediaError)}
-                      >
-                        <Camera size={15} />
-                        <span>
-                          {isCapturing
-                            ? `SNAP #${(activeSlot ?? 0) + 1}`
-                            : `SNAP #${nextEmptySlot + 1}`}
-                        </span>
-                      </button>
-                    )}
-
-                    {lastCapturedSlot !== null && !isCapturing && (
-                      <button
-                        className="btn btn-secondary btn-sm"
-                        onClick={() => handleSnapSlot(lastCapturedSlot)}
-                        disabled={Boolean(mediaError)}
-                      >
-                        <RotateCcw size={14} />
-                        <span>RETAKE #{lastCapturedSlot + 1}</span>
-                      </button>
-                    )}
-
-                    {capturedShots.some(Boolean) && !isCapturing && (
-                      <button
-                        className="btn btn-secondary btn-sm"
-                        onClick={handleResetAll}
-                        title="Clear all shots"
-                      >
-                        <Trash2 size={14} />
-                        <span>CLEAR</span>
-                      </button>
-                    )}
-
-                    <button
-                      className="btn btn-secondary btn-sm"
-                      onClick={toggleMic}
-                      title={micEnabled ? 'Mute' : 'Unmute'}
-                    >
-                      {micEnabled ? <Mic size={15} /> : <MicOff size={15} />}
-                    </button>
-
-                    <button
-                      className="btn btn-secondary btn-sm"
-                      onClick={toggleCam}
-                      title={camEnabled ? 'Cam Off' : 'Cam On'}
-                    >
-                      {camEnabled ? <Video size={15} /> : <VideoOff size={15} />}
-                    </button>
-
-                    <button
-                      className={`btn btn-sm ${mirrored ? 'btn-primary' : 'btn-secondary'}`}
-                      onClick={() => setMirrored((m) => !m)}
-                      title="Mirror"
-                    >
-                      <FlipHorizontal size={15} />
-                    </button>
-                  </div>
-                </div>
-
-                <aside className="chat-panel">
-                  <div className="chat-header">
-                    <MessageSquare size={15} />
-                    <h3>CHAT</h3>
-                  </div>
-
-                  <div className="chat-messages">
-                    {messages.length === 0 ? (
-                      <p className="chat-empty">Say hi!</p>
-                    ) : (
-                      messages.map((msg) => (
-                        <div
-                          key={msg.id}
-                          className={`chat-bubble ${msg.isMine ? 'mine' : 'theirs'}`}
-                        >
-                          <div className="chat-meta">
-                            <strong>
-                              {msg.isMine
-                                ? displayLocalName
-                                : msg.senderName || remoteNickname}
-                            </strong>
-                            <span>{formatChatTime(msg.timestamp)}</span>
-                          </div>
-                          <p>{msg.text}</p>
+                    <div className="stage-wrapper">
+                      <div className="booth-grid">
+                        <div className="video-tile">
+                          <video
+                            ref={localVideoRef}
+                            autoPlay
+                            playsInline
+                            muted
+                            className={mirrored ? 'video-mirrored' : ''}
+                          />
+                          <span className="video-label">{displayLocalName}</span>
                         </div>
-                      ))
-                    )}
-                    <div ref={chatEndRef} />
-                  </div>
 
-                  <form className="chat-form" onSubmit={handleSendMessage}>
-                    <input
-                      type="text"
-                      value={chatInput}
-                      onChange={(e) => setChatInput(e.target.value)}
-                      placeholder="Message..."
-                      maxLength={500}
-                      className="text-input"
-                    />
-                    <button
-                      type="submit"
-                      className="btn btn-primary btn-sm"
-                      disabled={!chatInput.trim()}
-                      aria-label="Send"
-                    >
-                      <Send size={14} />
-                    </button>
-                  </form>
-                </aside>
+                        <div className="video-tile">
+                          <video
+                            ref={remoteVideoRef}
+                            autoPlay
+                            playsInline
+                            className="video-mirrored"
+                          />
+                          {!hasRemoteStream && (
+                            <div className="video-waiting">
+                              <Users size={24} />
+                              <strong>{remoteNickname}</strong>
+                              <span>{peerCount === 2 ? 'LINKING...' : 'WAITING...'}</span>
+                            </div>
+                          )}
+                          <span className="video-label">{remoteNickname}</span>
+                        </div>
+                      </div>
+
+                      {countdown !== null && (
+                        <div className="countdown-overlay">
+                          <span className="shot-pill">
+                            {(activeSlot ?? 0) + 1}/{shotCount}
+                          </span>
+                          <div className="countdown-number">{countdown}</div>
+                        </div>
+                      )}
+
+                      {flashActive && <div className="flash-overlay" />}
+                    </div>
+
+                    <div className="controls-bar">
+                      <div className="shot-picker">
+                        <button
+                          className={`btn btn-sm ${shotCount === 3 ? 'btn-primary' : 'btn-secondary'}`}
+                          onClick={() => handleChangeShotCount(3)}
+                          disabled={isCapturing}
+                        >
+                          3 CUTS
+                        </button>
+                        <button
+                          className={`btn btn-sm ${shotCount === 4 ? 'btn-primary' : 'btn-secondary'}`}
+                          onClick={() => handleChangeShotCount(4)}
+                          disabled={isCapturing}
+                        >
+                          4 CUTS
+                        </button>
+                      </div>
+
+                      {nextEmptySlot !== -1 && (
+                        <button
+                          className="btn btn-primary"
+                          onClick={() => handleSnapSlot(nextEmptySlot)}
+                          disabled={isCapturing || Boolean(mediaError)}
+                        >
+                          <Camera size={15} />
+                          <span>
+                            {isCapturing
+                              ? `SNAP #${(activeSlot ?? 0) + 1}`
+                              : `SNAP #${nextEmptySlot + 1}`}
+                          </span>
+                        </button>
+                      )}
+
+                      {lastCapturedSlot !== null && !isCapturing && (
+                        <button
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => handleSnapSlot(lastCapturedSlot)}
+                          disabled={Boolean(mediaError)}
+                        >
+                          <RotateCcw size={14} />
+                          <span>RETAKE #{lastCapturedSlot + 1}</span>
+                        </button>
+                      )}
+
+                      {capturedShots.some(Boolean) && !isCapturing && (
+                        <button
+                          className="btn btn-secondary btn-sm"
+                          onClick={handleResetAll}
+                          title="Clear all shots"
+                        >
+                          <Trash2 size={14} />
+                          <span>CLEAR</span>
+                        </button>
+                      )}
+
+                      <button
+                        className="btn btn-secondary btn-sm"
+                        onClick={toggleMic}
+                        title={micEnabled ? 'Mute' : 'Unmute'}
+                      >
+                        {micEnabled ? <Mic size={15} /> : <MicOff size={15} />}
+                      </button>
+
+                      <button
+                        className="btn btn-secondary btn-sm"
+                        onClick={toggleCam}
+                        title={camEnabled ? 'Cam Off' : 'Cam On'}
+                      >
+                        {camEnabled ? <Video size={15} /> : <VideoOff size={15} />}
+                      </button>
+
+                      <button
+                        className={`btn btn-sm ${mirrored ? 'btn-primary' : 'btn-secondary'}`}
+                        onClick={() => setMirrored((m) => !m)}
+                        title="Mirror"
+                      >
+                        <FlipHorizontal size={15} />
+                      </button>
+                    </div>
+                  </>
+                )}
               </div>
 
-              <section className="captured-section">
+              {/* Right: TV Control Console (Channel Buttons + Intercom Chat) */}
+              <aside className="studio-side-console" aria-label="TV Console & Chat">
+                <div className="studio-nav-rack">
+                  <div className="studio-rack-head">
+                    <span className="tv-pilot-led" title="Power On" />
+                    <span className="tv-ctrl-label">ROOM · {roomId}</span>
+                  </div>
+
+                  <div className="studio-nav-grid">
+                    <button
+                      type="button"
+                      className="tv-hw-btn"
+                      onClick={() => switchTab('home')}
+                      onMouseEnter={playPs2Hover}
+                    >
+                      <Home size={13} />
+                      <span>HOME</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      className="tv-hw-btn"
+                      onClick={() => switchTab('about')}
+                      onMouseEnter={playPs2Hover}
+                    >
+                      <Info size={13} />
+                      <span>ABOUT</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      className="tv-hw-btn studio-leave-btn"
+                      onClick={handleLeaveRoom}
+                      onMouseEnter={playPs2Hover}
+                      title="Leave Room"
+                    >
+                      <LogOut size={13} />
+                      <span>LEAVE</span>
+                    </button>
+                  </div>
+                </div>
+
+                {!roomError && (
+                  <div className="chat-panel">
+                    <div className="chat-header">
+                      <MessageSquare size={14} />
+                      <h3>CHAT</h3>
+                    </div>
+
+                    <div className="chat-messages">
+                      {messages.length === 0 ? (
+                        <p className="chat-empty">Say hi!</p>
+                      ) : (
+                        messages.map((msg) => (
+                          <div
+                            key={msg.id}
+                            className={`chat-bubble ${msg.isMine ? 'mine' : 'theirs'}`}
+                          >
+                            <div className="chat-meta">
+                              <strong>
+                                {msg.isMine
+                                  ? displayLocalName
+                                  : msg.senderName || remoteNickname}
+                              </strong>
+                              <span>{formatChatTime(msg.timestamp)}</span>
+                            </div>
+                            <p>{msg.text}</p>
+                          </div>
+                        ))
+                      )}
+                      <div ref={chatEndRef} />
+                    </div>
+
+                    <form className="chat-form" onSubmit={handleSendMessage}>
+                      <input
+                        type="text"
+                        value={chatInput}
+                        onChange={(e) => setChatInput(e.target.value)}
+                        placeholder="Message..."
+                        maxLength={500}
+                        className="text-input"
+                      />
+                      <button
+                        type="submit"
+                        className="btn btn-primary btn-sm"
+                        disabled={!chatInput.trim()}
+                        aria-label="Send"
+                      >
+                        <Send size={14} />
+                      </button>
+                    </form>
+                  </div>
+                )}
+              </aside>
+            </div>
+
+            <div className="crt3d-tv-feet" aria-hidden="true">
+              <span className="tv-foot" />
+              <span className="tv-foot" />
+            </div>
+          </div>
+
+          {/* Pull-Out Darkroom Film Tray & Photo Strip Customizer */}
+          {!roomError && (
+            <section className="studio-film-drawer">
+              <div className="captured-section">
                 <div className="captured-header">
                   <h3>
                     SHOTS ({capturedShots.filter(Boolean).length}/{shotCount})
@@ -1137,7 +1144,7 @@ export default function App() {
                     </div>
                   ))}
                 </div>
-              </section>
+              </div>
 
               {allShotsDone && !isCapturing && (
                 <PhotoStrip
@@ -1146,9 +1153,8 @@ export default function App() {
                   remoteName={remoteNickname}
                 />
               )}
-            </>
+            </section>
           )}
-          </div>
         </main>
       )}
     </div>
