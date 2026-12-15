@@ -2,12 +2,12 @@ import { useEffect, useState } from 'react';
 import { Download } from './icons.jsx';
 
 const STRIP_THEMES = [
-  { id: 'white', label: 'Milk', bg: '#fffdf9', text: '#2b213a', border: '#2b213a' },
-  { id: 'pink', label: 'Berry', bg: '#ffd6e4', text: '#6b1d45', border: '#2b213a' },
-  { id: 'sky', label: 'Sky', bg: '#dbeafe', text: '#1e3a8a', border: '#2b213a' },
-  { id: 'matcha', label: 'Mint', bg: '#dcfce7', text: '#14532d', border: '#2b213a' },
-  { id: 'butter', label: 'Butter', bg: '#fef3c7', text: '#78350f', border: '#2b213a' },
-  { id: 'film', label: 'Night', bg: '#1e1b2e', text: '#fde68a', border: '#2b213a', filmHoles: true },
+  { id: 'blush', label: 'Blush', bg: '#ffd9ea', text: '#6b1d45', border: '#f48fb1', flowers: true },
+  { id: 'milk', label: 'Milk', bg: '#ffffff', text: '#6b1d45', border: '#f7b2cf', flowers: true },
+  { id: 'berry', label: 'Berry', bg: '#ff9ec7', text: '#ffffff', border: '#e85b95', flowers: true },
+  { id: 'peach', label: 'Peach', bg: '#ffe8dc', text: '#7a3040', border: '#f5b8a3', flowers: false },
+  { id: 'lilac', label: 'Lilac', bg: '#f3e5ff', text: '#57256b', border: '#d3aef5', flowers: true },
+  { id: 'mint', label: 'Mint', bg: '#e6faef', text: '#1f593c', border: '#a5dec0', flowers: false },
 ];
 
 const BORDER_STYLES = {
@@ -33,24 +33,55 @@ function formatDateStamp() {
   return `${y}.${m}.${d}`;
 }
 
+function drawRoundedRectPath(ctx, x, y, w, h, r) {
+  const radius = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + radius, y);
+  ctx.arcTo(x + w, y, x + w, y + h, radius);
+  ctx.arcTo(x + w, y + h, x, y + h, radius);
+  ctx.arcTo(x, y + h, x, y, radius);
+  ctx.arcTo(x, y, x + w, y, radius);
+  ctx.closePath();
+}
+
+function drawCanvasFlower(ctx, cx, cy, petalR, petalColor, centerColor) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.fillStyle = petalColor;
+  for (let i = 0; i < 5; i += 1) {
+    ctx.save();
+    ctx.rotate((i * Math.PI * 2) / 5);
+    ctx.beginPath();
+    ctx.ellipse(0, -petalR * 0.9, petalR * 0.58, petalR * 0.85, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+  ctx.fillStyle = centerColor;
+  ctx.beginPath();
+  ctx.arc(0, 0, petalR * 0.52, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
 function drawNameTag(ctx, label, x, y, alignRight = false) {
   if (!label) return;
   ctx.save();
-  ctx.font = '700 18px "Silkscreen", monospace';
-  const paddingX = 12;
-  const boxH = 28;
+  ctx.font = '600 18px "Fredoka", system-ui, sans-serif';
+  const paddingX = 14;
+  const boxH = 30;
   const textW = ctx.measureText(label).width;
   const boxW = textW + paddingX * 2;
   const boxX = alignRight ? x - boxW : x;
   const boxY = y - boxH;
 
-  ctx.fillStyle = 'rgba(43, 33, 58, 0.86)';
-  ctx.fillRect(boxX, boxY, boxW, boxH);
-  ctx.strokeStyle = '#fffdf9';
-  ctx.lineWidth = 2;
-  ctx.strokeRect(boxX, boxY, boxW, boxH);
+  drawRoundedRectPath(ctx, boxX, boxY, boxW, boxH, 15);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+  ctx.fill();
+  ctx.strokeStyle = '#f48fb1';
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
 
-  ctx.fillStyle = '#fffdf9';
+  ctx.fillStyle = '#6b1d45';
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   ctx.fillText(label, boxX + paddingX, boxY + boxH / 2 + 1);
@@ -58,9 +89,9 @@ function drawNameTag(ctx, label, x, y, alignRight = false) {
 }
 
 export default function PhotoStrip({ frames, localName = 'You', remoteName = 'Friend' }) {
-  const [themeId, setThemeId] = useState('pink');
+  const [themeId, setThemeId] = useState('blush');
   const [borderStyle, setBorderStyle] = useState('classic');
-  const [caption, setCaption] = useState('PIXEL BOOTH');
+  const [caption, setCaption] = useState('Bunny Booth');
   const [showDate, setShowDate] = useState(true);
   const [showNames, setShowNames] = useState(true);
   const [stripUrl, setStripUrl] = useState('');
@@ -101,36 +132,40 @@ export default function PhotoStrip({ frames, localName = 'You', remoteName = 'Fr
       ctx.fillStyle = theme.bg;
       ctx.fillRect(0, 0, stripWidth, stripHeight);
 
-      // Pixel frame border
+      // Soft outer border
       ctx.strokeStyle = theme.border;
       ctx.lineWidth = 6;
       ctx.strokeRect(3, 3, stripWidth - 6, stripHeight - 6);
 
-      // Optional film holes
-      if (theme.filmHoles) {
-        ctx.fillStyle = '#0d0b14';
-        const holeW = 12;
-        const holeH = 18;
-        for (let y = 24; y < stripHeight - 24; y += 36) {
-          ctx.fillRect(10, y, holeW, holeH);
-          ctx.fillRect(stripWidth - 10 - holeW, y, holeW, holeH);
-        }
-      }
-
-      // Draw shots
+      // Draw shots with softly rounded clipping
       images.forEach((img, index) => {
         const y = spacing.padTop + index * (photoHeight + spacing.gap);
+        ctx.save();
+        drawRoundedRectPath(ctx, spacing.padX, y, photoWidth, photoHeight, 16);
+        ctx.clip();
         ctx.drawImage(img, spacing.padX, y, photoWidth, photoHeight);
+        ctx.restore();
+
+        drawRoundedRectPath(ctx, spacing.padX, y, photoWidth, photoHeight, 16);
         ctx.strokeStyle = theme.border;
         ctx.lineWidth = 3;
-        ctx.strokeRect(spacing.padX, y, photoWidth, photoHeight);
+        ctx.stroke();
 
         if (showNames) {
           const tagY = y + photoHeight - 10;
-          drawNameTag(ctx, localName || 'You', spacing.padX + 10, tagY, false);
-          drawNameTag(ctx, remoteName || 'Friend', spacing.padX + photoWidth - 10, tagY, true);
+          drawNameTag(ctx, localName || 'You', spacing.padX + 12, tagY, false);
+          drawNameTag(ctx, remoteName || 'Friend', spacing.padX + photoWidth - 12, tagY, true);
         }
       });
+
+      // Decorative flowers on strip footer corners
+      if (theme.flowers) {
+        const petalCol = theme.id === 'milk' ? '#ffb8d6' : '#ffffff';
+        const centerCol = '#ffe28a';
+        const footerY = stripHeight - spacing.footer * 0.5;
+        drawCanvasFlower(ctx, spacing.padX + 26, footerY, 11, petalCol, centerCol);
+        drawCanvasFlower(ctx, stripWidth - spacing.padX - 26, footerY, 11, petalCol, centerCol);
+      }
 
       // Footer
       const footerTop = stripHeight - spacing.footer;
@@ -140,18 +175,18 @@ export default function PhotoStrip({ frames, localName = 'You', remoteName = 'Fr
       ctx.textBaseline = 'middle';
 
       if (trimmedCaption && showDate) {
-        ctx.font = '700 24px "Silkscreen", monospace';
-        ctx.fillText(trimmedCaption, stripWidth / 2, footerTop + spacing.footer * 0.38, photoWidth);
+        ctx.font = '700 28px "Fredoka", system-ui, sans-serif';
+        ctx.fillText(trimmedCaption, stripWidth / 2, footerTop + spacing.footer * 0.38, photoWidth - 96);
         ctx.globalAlpha = 0.78;
-        ctx.font = '600 16px "Silkscreen", monospace';
+        ctx.font = '600 18px "Quicksand", system-ui, sans-serif';
         ctx.fillText(formatDateStamp(), stripWidth / 2, footerTop + spacing.footer * 0.72);
         ctx.globalAlpha = 1;
       } else if (trimmedCaption) {
-        ctx.font = '700 26px "Silkscreen", monospace';
-        ctx.fillText(trimmedCaption, stripWidth / 2, footerTop + spacing.footer * 0.5, photoWidth);
+        ctx.font = '700 30px "Fredoka", system-ui, sans-serif';
+        ctx.fillText(trimmedCaption, stripWidth / 2, footerTop + spacing.footer * 0.5, photoWidth - 96);
       } else if (showDate) {
         ctx.globalAlpha = 0.85;
-        ctx.font = '600 18px "Silkscreen", monospace';
+        ctx.font = '600 20px "Quicksand", system-ui, sans-serif';
         ctx.fillText(formatDateStamp(), stripWidth / 2, footerTop + spacing.footer * 0.5);
         ctx.globalAlpha = 1;
       }
@@ -171,7 +206,7 @@ export default function PhotoStrip({ frames, localName = 'You', remoteName = 'Fr
     if (!stripUrl) return;
     const link = document.createElement('a');
     link.href = stripUrl;
-    link.download = `pixel-booth-${formatDateStamp()}.png`;
+    link.download = `bunny-booth-${formatDateStamp()}.png`;
     link.click();
   };
 
@@ -180,10 +215,10 @@ export default function PhotoStrip({ frames, localName = 'You', remoteName = 'Fr
   return (
     <section className="strip-section">
       <div className="captured-header">
-        <h3>STRIP</h3>
+        <h3>Photo Strip</h3>
         <button className="btn btn-primary" onClick={handleDownload} disabled={!stripUrl}>
           <Download size={16} />
-          <span>SAVE PNG</span>
+          <span>Save PNG</span>
         </button>
       </div>
 
@@ -200,7 +235,7 @@ export default function PhotoStrip({ frames, localName = 'You', remoteName = 'Fr
 
         <div className="strip-customizer">
           <div className="custom-group">
-            <label>THEME</label>
+            <label>Theme</label>
             <div className="theme-swatches">
               {STRIP_THEMES.map((t) => (
                 <button
@@ -220,7 +255,7 @@ export default function PhotoStrip({ frames, localName = 'You', remoteName = 'Fr
           </div>
 
           <div className="custom-group">
-            <label>BORDER</label>
+            <label>Border</label>
             <div className="border-pills">
               {['slim', 'classic', 'polaroid'].map((style) => (
                 <button
@@ -229,21 +264,21 @@ export default function PhotoStrip({ frames, localName = 'You', remoteName = 'Fr
                   className={`btn ${borderStyle === style ? 'btn-primary' : 'btn-secondary'}`}
                   onClick={() => setBorderStyle(style)}
                 >
-                  {style.toUpperCase()}
+                  {style.charAt(0).toUpperCase() + style.slice(1)}
                 </button>
               ))}
             </div>
           </div>
 
           <div className="custom-group">
-            <label htmlFor="strip-caption">CAPTION</label>
+            <label htmlFor="strip-caption">Caption</label>
             <input
               id="strip-caption"
               type="text"
               maxLength={32}
               value={caption}
               onChange={(e) => setCaption(e.target.value)}
-              placeholder="PIXEL BOOTH"
+              placeholder="Bunny Booth"
               className="text-input"
             />
           </div>
@@ -255,7 +290,7 @@ export default function PhotoStrip({ frames, localName = 'You', remoteName = 'Fr
                 checked={showNames}
                 onChange={(e) => setShowNames(e.target.checked)}
               />
-              <span>SHOW NAMES</span>
+              <span>Show Names</span>
             </label>
 
             <label className="checkbox-row">
@@ -264,7 +299,7 @@ export default function PhotoStrip({ frames, localName = 'You', remoteName = 'Fr
                 checked={showDate}
                 onChange={(e) => setShowDate(e.target.checked)}
               />
-              <span>DATE</span>
+              <span>Date</span>
             </label>
           </div>
         </div>

@@ -14,16 +14,29 @@ import {
   MicOff,
   RotateCcw,
   Send,
-  Sparkles,
   Trash2,
   User,
   Users,
   Video,
   VideoOff,
+  Volume2,
+  VolumeX,
 } from './icons.jsx';
 import PhotoStrip from './PhotoStrip.jsx';
-import CrtHome3D from './CrtHome3D.jsx';
-import { playPs2Confirm, playPs2Hover, playTone, playTvKnobClick } from './sound.js';
+import {
+  BunnyWaitingArt,
+  DaisyFlower,
+  FloatingBlossoms,
+  PeekingBunny,
+  SakuraFlower,
+} from './CuteArt.jsx';
+import {
+  isSfxMuted,
+  playCuteChime,
+  playCutePop,
+  playTone,
+  setSfxMuted,
+} from './sound.js';
 
 const RTC_CONFIG = {
   iceServers: [
@@ -84,8 +97,9 @@ export default function App() {
   const [roomId, setRoomId] = useState(initialRoom);
   const [joinCodeInput, setJoinCodeInput] = useState('');
 
-  const [nickname, setNickname] = useState(() => localStorage.getItem('booth_nick') || 'Player 1');
-  const [remoteNickname, setRemoteNickname] = useState('Player 2');
+  const [nickname, setNickname] = useState(() => localStorage.getItem('booth_nick') || 'Bunny');
+  const [remoteNickname, setRemoteNickname] = useState('Friend');
+  const [sfxMutedState, setSfxMutedState] = useState(() => isSfxMuted());
 
   const [socketConnected, setSocketConnected] = useState(false);
   const [peerCount, setPeerCount] = useState(0);
@@ -251,10 +265,10 @@ export default function App() {
       ctx.fillStyle = '#fff0f6';
       ctx.fillRect(tileW + gap, 0, tileW, tileH);
       ctx.fillStyle = '#b83b72';
-      ctx.font = '700 22px "Silkscreen", monospace';
+      ctx.font = '700 24px "Fredoka", system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('WAITING...', tileW + gap + tileW / 2, tileH / 2);
+      ctx.fillText('Waiting for friend...', tileW + gap + tileW / 2, tileH / 2);
     }
 
     return canvas.toDataURL('image/png');
@@ -516,12 +530,13 @@ export default function App() {
 
   const handleCreateRoom = (e) => {
     e?.preventDefault();
-    playPs2Confirm();
+    playCuteChime();
     enterRoom(generateRoomId());
   };
 
   const handleJoinByCode = (e) => {
     e.preventDefault();
+    playCuteChime();
     enterRoom(joinCodeInput);
   };
 
@@ -629,253 +644,291 @@ export default function App() {
   };
 
   const statusBadge = () => {
-    if (!roomId) return <span className="badge">IDLE</span>;
-    if (roomError) return <span className="badge err">FULL</span>;
-    if (mediaError) return <span className="badge err">NO CAM</span>;
-    if (!socketConnected) return <span className="badge warn">SYNC...</span>;
-    if (peerCount < 2) return <span className="badge warn">1/2</span>;
-    if (rtcState === 'connected') return <span className="badge ok">2/2 LIVE</span>;
-    return <span className="badge warn">LINKING</span>;
+    if (!roomId) return <span className="cute-badge">Ready</span>;
+    if (roomError) return <span className="cute-badge err">Room Full</span>;
+    if (mediaError) return <span className="cute-badge err">No Cam</span>;
+    if (!socketConnected) return <span className="cute-badge warn">Syncing...</span>;
+    if (peerCount < 2) return <span className="cute-badge warn">1/2 Waiting</span>;
+    if (rtcState === 'connected') return <span className="cute-badge ok">2/2 Live</span>;
+    return <span className="cute-badge warn">Connecting</span>;
   };
 
-  const displayLocalName = nickname.trim() || 'Player 1';
-  const isTvPage =
-    activeTab === 'home' || activeTab === 'about' || (activeTab === 'room' && !roomId);
+  const displayLocalName = nickname.trim() || 'You';
 
   const switchTab = (tab) => {
     if (tab === activeTab) return;
-    playTvKnobClick();
+    playCutePop();
     setActiveTab(tab);
   };
 
+  const toggleSfx = () => {
+    const next = !sfxMutedState;
+    setSfxMutedState(next);
+    setSfxMuted(next);
+    if (!next) playCutePop();
+  };
+
   return (
-    <div className={`app ${isTvPage ? 'is-tv-page' : ''}`}>
+    <div className="app">
+      <FloatingBlossoms />
+
+      <header className="cute-nav-wrap">
+        <nav className="cute-nav" aria-label="Main navigation">
+          <div className="cute-brand">
+            <SakuraFlower size={22} />
+            <span>Bunny Booth</span>
+          </div>
+
+          <div className="cute-nav-pills">
+            <button
+              type="button"
+              className={`nav-pill ${activeTab === 'home' ? 'active' : ''}`}
+              onClick={() => switchTab('home')}
+            >
+              <Home size={15} />
+              <span>Home</span>
+            </button>
+
+            <button
+              type="button"
+              className={`nav-pill ${activeTab === 'room' ? 'active' : ''}`}
+              onClick={() => switchTab('room')}
+            >
+              <Users size={15} />
+              <span>Room</span>
+            </button>
+
+            <button
+              type="button"
+              className={`nav-pill ${activeTab === 'about' ? 'active' : ''}`}
+              onClick={() => switchTab('about')}
+            >
+              <Info size={15} />
+              <span>About</span>
+            </button>
+          </div>
+
+          <div className="cute-nav-right">
+            {statusBadge()}
+            <button
+              type="button"
+              className="btn-icon-round"
+              onClick={toggleSfx}
+              title={sfxMutedState ? 'Unmute sounds' : 'Mute sounds'}
+              aria-label={sfxMutedState ? 'Unmute sounds' : 'Mute sounds'}
+            >
+              {sfxMutedState ? <VolumeX size={15} /> : <Volume2 size={15} />}
+            </button>
+          </div>
+        </nav>
+      </header>
+
       {activeTab === 'home' && (
-        <CrtHome3D
-          nickname={nickname}
-          onNicknameChange={handleNicknameChange}
-          onNewRoom={() => handleCreateRoom()}
-          onAbout={() => setActiveTab('about')}
-          onRoom={() => setActiveTab('room')}
-          hasActiveRoom={Boolean(roomId)}
-        />
-      )}
+        <section className="cute-card-stage">
+          <div className="cute-card cute-home">
+            <PeekingBunny className="card-bunny" />
+            <SakuraFlower size={28} className="corner-flower tl" petalColor="#ffb8d6" />
+            <DaisyFlower size={26} className="corner-flower tr" />
 
-      {(activeTab === 'about' || (activeTab === 'room' && !roomId)) && (
-        <section className="crt3d-stage">
-          <div className="crt3d-tv-wrap">
-            <div className="crt3d-antennas" aria-hidden="true">
-              <div className="crt3d-antenna-base" />
-              <span className="crt3d-antenna crt3d-antenna-l" />
-              <span className="crt3d-antenna crt3d-antenna-r" />
-            </div>
+            <h1 className="cute-title">Bunny Booth</h1>
+            <p className="cute-subtitle">Take cute photo strips together</p>
 
-            <div className="crt3d-tv-cabinet">
-              <div className="crt3d-screen-bay">
-                <div className="crt3d-screen-inner crt-static-screen">
-                  <div className="crt-osd-bar">
-                    <span>{activeTab === 'about' ? 'CH 02 // MANUAL' : 'CH 03 // LINK'}</span>
-                    <span>PIXEL BOOTH</span>
-                  </div>
-
-                  {activeTab === 'about' ? (
-                    <div className="crt-page-body">
-                      <h2 className="crt-page-title">HOW IT WORKS</h2>
-                      <div className="crt-about-grid">
-                        <div className="crt-about-card">
-                          <span className="crt-step-badge">01</span>
-                          <Home size={20} />
-                          <strong>CREATE</strong>
-                          <span>Set name &amp; open booth</span>
-                        </div>
-                        <div className="crt-about-card">
-                          <span className="crt-step-badge">02</span>
-                          <Link2 size={20} />
-                          <strong>INVITE</strong>
-                          <span>Send link to friend</span>
-                        </div>
-                        <div className="crt-about-card">
-                          <span className="crt-step-badge">03</span>
-                          <Camera size={20} />
-                          <strong>SNAP</strong>
-                          <span>Pose, retake &amp; save</span>
-                        </div>
-                      </div>
-
-                      <button
-                        type="button"
-                        className="crt-inline-cta"
-                        onClick={handleCreateRoom}
-                        onMouseEnter={playPs2Hover}
-                      >
-                        <Camera size={15} />
-                        <span>&gt; START BOOTH</span>
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="crt-page-body">
-                      <h2 className="crt-page-title">JOIN ROOM</h2>
-                      <form className="crt-join-form" onSubmit={handleJoinByCode}>
-                        <div className="crt-field">
-                          <label htmlFor="join-nick">NICKNAME</label>
-                          <input
-                            id="join-nick"
-                            type="text"
-                            maxLength={18}
-                            value={nickname}
-                            onChange={(e) => handleNicknameChange(e.target.value)}
-                            placeholder="YOUR NAME..."
-                            className="crt-input"
-                          />
-                        </div>
-
-                        <div className="crt-field">
-                          <label htmlFor="join-code">ROOM CODE</label>
-                          <input
-                            id="join-code"
-                            type="text"
-                            maxLength={10}
-                            value={joinCodeInput}
-                            onChange={(e) => setJoinCodeInput(e.target.value.toUpperCase())}
-                            placeholder="CODE (e.g. A1B2C3)"
-                            className="crt-input"
-                          />
-                        </div>
-
-                        <div className="crt-join-actions">
-                          <button
-                            type="submit"
-                            className="crt-inline-cta"
-                            disabled={!joinCodeInput.trim()}
-                            onMouseEnter={playPs2Hover}
-                          >
-                            <span>&gt; JOIN</span>
-                          </button>
-                          <button
-                            type="button"
-                            className="crt-inline-cta crt-inline-ghost"
-                            onClick={handleCreateRoom}
-                            onMouseEnter={playPs2Hover}
-                          >
-                            <span>&gt; NEW ROOM</span>
-                          </button>
-                        </div>
-                      </form>
-                    </div>
-                  )}
-
-                  <div className="crt-static-glare" aria-hidden="true" />
-                </div>
+            <form className="cute-form" onSubmit={handleCreateRoom}>
+              <div className="cute-input-pill">
+                <User size={16} />
+                <input
+                  type="text"
+                  maxLength={18}
+                  value={nickname}
+                  onChange={(e) => handleNicknameChange(e.target.value)}
+                  placeholder="Your nickname"
+                  aria-label="Nickname"
+                  className="cute-input-bare"
+                />
               </div>
 
-              <aside className="crt3d-tv-panel" aria-label="TV Channel Controls">
-                <div className="tv-panel-top-row">
-                  <span className="tv-pilot-led" title="Power On" />
-                  <span className="tv-ctrl-label">CHANNEL</span>
-                </div>
+              <div className="cute-home-actions">
+                <button type="submit" className="btn btn-primary btn-lg">
+                  <Camera size={17} />
+                  <span>{roomId ? 'New Room' : 'Create Room'}</span>
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => switchTab('room')}
+                >
+                  <Link2 size={15} />
+                  <span>{roomId ? 'Back to Room' : 'Join with Code'}</span>
+                </button>
+              </div>
+            </form>
 
-                <div className="tv-panel-nav">
-                  <button
-                    type="button"
-                    className="tv-hw-btn"
-                    onClick={() => switchTab('home')}
-                    onMouseEnter={playPs2Hover}
-                  >
-                    <span className="hw-led" />
-                    <Home size={13} />
-                    <span>HOME</span>
-                  </button>
+            <DaisyFlower size={22} className="corner-flower bl" />
+            <SakuraFlower size={24} className="corner-flower br" petalColor="#ffcce2" />
+          </div>
+        </section>
+      )}
 
-                  <button
-                    type="button"
-                    className="tv-hw-btn"
-                    onClick={() => switchTab('room')}
-                    onMouseEnter={playPs2Hover}
-                  >
-                    <span className={`hw-led ${activeTab === 'room' ? 'on' : ''}`} />
-                    <Users size={13} />
-                    <span>ROOM</span>
-                  </button>
+      {activeTab === 'about' && (
+        <section className="cute-card-stage">
+          <div className="cute-card cute-about">
+            <PeekingBunny className="card-bunny" />
+            <SakuraFlower size={26} className="corner-flower tl" petalColor="#ffb8d6" />
+            <DaisyFlower size={24} className="corner-flower tr" />
 
-                  <button
-                    type="button"
-                    className="tv-hw-btn"
-                    onClick={() => switchTab('about')}
-                    onMouseEnter={playPs2Hover}
-                  >
-                    <span className={`hw-led ${activeTab === 'about' ? 'on' : ''}`} />
-                    <Info size={13} />
-                    <span>ABOUT</span>
-                  </button>
-                </div>
-
-                <div className="tv-speaker-louver" aria-hidden="true" />
-              </aside>
+            <h2 className="cute-heading">How It Works</h2>
+            <div className="about-grid">
+              <div className="about-step-card">
+                <span className="step-num">1</span>
+                <Home size={20} />
+                <strong>Create</strong>
+                <span>Set your nickname &amp; open a room</span>
+              </div>
+              <div className="about-step-card">
+                <span className="step-num">2</span>
+                <Link2 size={20} />
+                <strong>Invite</strong>
+                <span>Send your link to a friend</span>
+              </div>
+              <div className="about-step-card">
+                <span className="step-num">3</span>
+                <Camera size={20} />
+                <strong>Snap</strong>
+                <span>Pose, retake &amp; save your strip</span>
+              </div>
             </div>
 
-            <div className="crt3d-tv-feet" aria-hidden="true">
-              <span className="tv-foot" />
-              <span className="tv-foot" />
-            </div>
+            <button
+              type="button"
+              className="btn btn-primary btn-lg"
+              onClick={handleCreateRoom}
+            >
+              <Camera size={17} />
+              <span>Create Room</span>
+            </button>
+          </div>
+        </section>
+      )}
+
+      {activeTab === 'room' && !roomId && (
+        <section className="cute-card-stage">
+          <div className="cute-card cute-home">
+            <PeekingBunny className="card-bunny" />
+            <DaisyFlower size={26} className="corner-flower tl" />
+            <SakuraFlower size={26} className="corner-flower tr" petalColor="#ffb8d6" />
+
+            <h2 className="cute-heading">Join a Room</h2>
+            <p className="cute-subtitle">Enter a room code or start a new one</p>
+
+            <form className="cute-form" onSubmit={handleJoinByCode}>
+              <div className="cute-input-pill">
+                <User size={16} />
+                <input
+                  type="text"
+                  maxLength={18}
+                  value={nickname}
+                  onChange={(e) => handleNicknameChange(e.target.value)}
+                  placeholder="Your nickname"
+                  aria-label="Nickname"
+                  className="cute-input-bare"
+                />
+              </div>
+
+              <div className="cute-input-pill">
+                <Link2 size={16} />
+                <input
+                  type="text"
+                  maxLength={10}
+                  value={joinCodeInput}
+                  onChange={(e) => setJoinCodeInput(e.target.value.toUpperCase())}
+                  placeholder="Room code (e.g. A1B2C3)"
+                  aria-label="Room code"
+                  className="cute-input-bare"
+                />
+              </div>
+
+              <div className="cute-home-actions">
+                <button
+                  type="submit"
+                  className="btn btn-primary"
+                  disabled={!joinCodeInput.trim()}
+                >
+                  <span>Join Room</span>
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={handleCreateRoom}
+                >
+                  <Camera size={15} />
+                  <span>New Room</span>
+                </button>
+              </div>
+            </form>
           </div>
         </section>
       )}
 
       {roomId && (
-        <main className={`studio-room-wrap ${activeTab !== 'room' ? 'hidden-view' : ''}`}>
-          <div className="studio-tv-shell">
-            <div className="crt3d-antennas" aria-hidden="true">
-              <div className="crt3d-antenna-base" />
-              <span className="crt3d-antenna crt3d-antenna-l" />
-              <span className="crt3d-antenna crt3d-antenna-r" />
-            </div>
+        <main className={`cute-studio-wrap ${activeTab !== 'room' ? 'hidden-view' : ''}`}>
+          <div className="cute-card cute-studio">
+            <PeekingBunny className="card-bunny" />
+            <SakuraFlower size={26} className="corner-flower tl" petalColor="#ffb8d6" />
+            <DaisyFlower size={24} className="corner-flower tr" />
 
-            <div className="studio-tv-cabinet">
-              {/* Left: Recessed Champagne Monitor Bay + Controls */}
-              <div className="studio-monitor-bay">
-                {roomError ? (
-                  <div className="lobby">
-                    <h2>ROOM FULL</h2>
-                    <p>{roomError}</p>
-                    <button className="btn btn-primary" onClick={handleCreateRoom}>
-                      NEW ROOM
+            {roomError ? (
+              <div className="cute-room-full">
+                <h2 className="cute-heading">Room Full</h2>
+                <p className="cute-subtitle">{roomError}</p>
+                <button className="btn btn-primary" onClick={handleCreateRoom}>
+                  <Camera size={16} />
+                  <span>New Room</span>
+                </button>
+              </div>
+            ) : (
+              <>
+                <div className="studio-top-strip">
+                  <div className="share-pill">
+                    <Link2 size={15} />
+                    <code>{shareUrl}</code>
+                    <button className="btn btn-secondary btn-sm" onClick={handleCopyLink}>
+                      {copied ? <Check size={14} /> : <Copy size={14} />}
+                      <span>{copied ? 'Copied' : 'Copy'}</span>
                     </button>
                   </div>
-                ) : (
-                  <>
-                    <div className="studio-hud-strip">
-                      <div className="share-bar">
-                        <Link2 size={14} />
-                        <code>{shareUrl}</code>
-                        <button className="btn btn-secondary btn-sm" onClick={handleCopyLink}>
-                          {copied ? <Check size={13} /> : <Copy size={13} />}
-                          <span>{copied ? 'COPIED' : 'COPY'}</span>
-                        </button>
-                      </div>
 
-                      <div className="nick-bar">
-                        <User size={14} />
-                        <input
-                          type="text"
-                          maxLength={18}
-                          value={nickname}
-                          onChange={(e) => handleNicknameChange(e.target.value)}
-                          placeholder="Nickname"
-                          className="text-input nick-input"
-                          aria-label="Your nickname"
-                        />
-                      </div>
+                  <div className="nick-pill">
+                    <User size={15} />
+                    <input
+                      type="text"
+                      maxLength={18}
+                      value={nickname}
+                      onChange={(e) => handleNicknameChange(e.target.value)}
+                      placeholder="Nickname"
+                      className="cute-input-bare nick-inline"
+                      aria-label="Your nickname"
+                    />
+                  </div>
 
-                      {statusBadge()}
-                    </div>
+                  <button
+                    className="btn btn-secondary btn-sm"
+                    onClick={handleLeaveRoom}
+                    title="Leave Room"
+                  >
+                    <LogOut size={14} />
+                    <span>Leave</span>
+                  </button>
+                </div>
 
-                    {mediaError && (
-                      <div className="error-banner">
-                        <span>{mediaError}</span>
-                      </div>
-                    )}
+                {mediaError && (
+                  <div className="error-banner">
+                    <span>{mediaError}</span>
+                  </div>
+                )}
 
-                    <div className="stage-wrapper">
+                <div className="booth-workspace">
+                  <div className="stage-column">
+                    <div className="booth-stage">
                       <div className="booth-grid">
                         <div className="video-tile">
                           <video
@@ -897,9 +950,9 @@ export default function App() {
                           />
                           {!hasRemoteStream && (
                             <div className="video-waiting">
-                              <Users size={24} />
+                              <BunnyWaitingArt />
                               <strong>{remoteNickname}</strong>
-                              <span>{peerCount === 2 ? 'LINKING...' : 'WAITING...'}</span>
+                              <span>{peerCount === 2 ? 'Connecting...' : 'Waiting for friend...'}</span>
                             </div>
                           )}
                           <span className="video-label">{remoteNickname}</span>
@@ -909,7 +962,7 @@ export default function App() {
                       {countdown !== null && (
                         <div className="countdown-overlay">
                           <span className="shot-pill">
-                            {(activeSlot ?? 0) + 1}/{shotCount}
+                            Shot {(activeSlot ?? 0) + 1} of {shotCount}
                           </span>
                           <div className="countdown-number">{countdown}</div>
                         </div>
@@ -925,14 +978,14 @@ export default function App() {
                           onClick={() => handleChangeShotCount(3)}
                           disabled={isCapturing}
                         >
-                          3 CUTS
+                          3 Cuts
                         </button>
                         <button
                           className={`btn btn-sm ${shotCount === 4 ? 'btn-primary' : 'btn-secondary'}`}
                           onClick={() => handleChangeShotCount(4)}
                           disabled={isCapturing}
                         >
-                          4 CUTS
+                          4 Cuts
                         </button>
                       </div>
 
@@ -942,11 +995,11 @@ export default function App() {
                           onClick={() => handleSnapSlot(nextEmptySlot)}
                           disabled={isCapturing || Boolean(mediaError)}
                         >
-                          <Camera size={15} />
+                          <Camera size={16} />
                           <span>
                             {isCapturing
-                              ? `SNAP #${(activeSlot ?? 0) + 1}`
-                              : `SNAP #${nextEmptySlot + 1}`}
+                              ? `Snapping #${(activeSlot ?? 0) + 1}...`
+                              : `Snap #${nextEmptySlot + 1}`}
                           </span>
                         </button>
                       )}
@@ -958,7 +1011,7 @@ export default function App() {
                           disabled={Boolean(mediaError)}
                         >
                           <RotateCcw size={14} />
-                          <span>RETAKE #{lastCapturedSlot + 1}</span>
+                          <span>Retake #{lastCapturedSlot + 1}</span>
                         </button>
                       )}
 
@@ -969,90 +1022,46 @@ export default function App() {
                           title="Clear all shots"
                         >
                           <Trash2 size={14} />
-                          <span>CLEAR</span>
+                          <span>Clear</span>
                         </button>
                       )}
 
                       <button
-                        className="btn btn-secondary btn-sm"
+                        className="btn-icon-round"
                         onClick={toggleMic}
                         title={micEnabled ? 'Mute' : 'Unmute'}
                       >
-                        {micEnabled ? <Mic size={15} /> : <MicOff size={15} />}
+                        {micEnabled ? <Mic size={16} /> : <MicOff size={16} />}
                       </button>
 
                       <button
-                        className="btn btn-secondary btn-sm"
+                        className="btn-icon-round"
                         onClick={toggleCam}
-                        title={camEnabled ? 'Cam Off' : 'Cam On'}
+                        title={camEnabled ? 'Camera Off' : 'Camera On'}
                       >
-                        {camEnabled ? <Video size={15} /> : <VideoOff size={15} />}
+                        {camEnabled ? <Video size={16} /> : <VideoOff size={16} />}
                       </button>
 
                       <button
-                        className={`btn btn-sm ${mirrored ? 'btn-primary' : 'btn-secondary'}`}
+                        className={`btn-icon-round ${mirrored ? 'active' : ''}`}
                         onClick={() => setMirrored((m) => !m)}
-                        title="Mirror"
+                        title="Mirror Camera"
                       >
-                        <FlipHorizontal size={15} />
+                        <FlipHorizontal size={16} />
                       </button>
                     </div>
-                  </>
-                )}
-              </div>
-
-              {/* Right: TV Control Console (Channel Buttons + Intercom Chat) */}
-              <aside className="studio-side-console" aria-label="TV Console & Chat">
-                <div className="studio-nav-rack">
-                  <div className="studio-rack-head">
-                    <span className="tv-pilot-led" title="Power On" />
-                    <span className="tv-ctrl-label">ROOM · {roomId}</span>
                   </div>
 
-                  <div className="studio-nav-grid">
-                    <button
-                      type="button"
-                      className="tv-hw-btn"
-                      onClick={() => switchTab('home')}
-                      onMouseEnter={playPs2Hover}
-                    >
-                      <Home size={13} />
-                      <span>HOME</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      className="tv-hw-btn"
-                      onClick={() => switchTab('about')}
-                      onMouseEnter={playPs2Hover}
-                    >
-                      <Info size={13} />
-                      <span>ABOUT</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      className="tv-hw-btn studio-leave-btn"
-                      onClick={handleLeaveRoom}
-                      onMouseEnter={playPs2Hover}
-                      title="Leave Room"
-                    >
-                      <LogOut size={13} />
-                      <span>LEAVE</span>
-                    </button>
-                  </div>
-                </div>
-
-                {!roomError && (
-                  <div className="chat-panel">
+                  <aside className="chat-panel">
                     <div className="chat-header">
-                      <MessageSquare size={14} />
-                      <h3>CHAT</h3>
+                      <MessageSquare size={15} />
+                      <h3>Chat</h3>
+                      <SakuraFlower size={16} className="chat-flower" petalColor="#ffb8d6" />
                     </div>
 
                     <div className="chat-messages">
                       {messages.length === 0 ? (
-                        <p className="chat-empty">Say hi!</p>
+                        <p className="chat-empty">Say hi to your friend!</p>
                       ) : (
                         messages.map((msg) => (
                           <div
@@ -1079,7 +1088,7 @@ export default function App() {
                         type="text"
                         value={chatInput}
                         onChange={(e) => setChatInput(e.target.value)}
-                        placeholder="Message..."
+                        placeholder="Write a note..."
                         maxLength={500}
                         className="text-input"
                       />
@@ -1092,69 +1101,59 @@ export default function App() {
                         <Send size={14} />
                       </button>
                     </form>
+                  </aside>
+                </div>
+
+                <section className="captured-section">
+                  <div className="captured-header">
+                    <h3>
+                      Shots ({capturedShots.filter(Boolean).length}/{shotCount})
+                    </h3>
                   </div>
+                  <div className="captured-grid">
+                    {capturedShots.map((src, idx) => (
+                      <div className="captured-card" key={idx}>
+                        {src ? (
+                          <>
+                            <img src={src} alt={`Shot ${idx + 1}`} />
+                            <span className="shot-badge">#{idx + 1}</span>
+                            <button
+                              className="slot-action-btn"
+                              onClick={() => handleSnapSlot(idx)}
+                              disabled={isCapturing || Boolean(mediaError)}
+                            >
+                              <RotateCcw size={13} />
+                              <span>Retake</span>
+                            </button>
+                          </>
+                        ) : (
+                          <div className="empty-shot-slot">
+                            <span>#{idx + 1}</span>
+                            <button
+                              className="btn btn-secondary btn-sm"
+                              onClick={() => handleSnapSlot(idx)}
+                              disabled={isCapturing || Boolean(mediaError)}
+                            >
+                              <Camera size={14} />
+                              <span>Snap</span>
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </section>
+
+                {allShotsDone && !isCapturing && (
+                  <PhotoStrip
+                    frames={capturedShots}
+                    localName={displayLocalName}
+                    remoteName={remoteNickname}
+                  />
                 )}
-              </aside>
-            </div>
-
-            <div className="crt3d-tv-feet" aria-hidden="true">
-              <span className="tv-foot" />
-              <span className="tv-foot" />
-            </div>
+              </>
+            )}
           </div>
-
-          {/* Pull-Out Darkroom Film Tray & Photo Strip Customizer */}
-          {!roomError && (
-            <section className="studio-film-drawer">
-              <div className="captured-section">
-                <div className="captured-header">
-                  <h3>
-                    SHOTS ({capturedShots.filter(Boolean).length}/{shotCount})
-                  </h3>
-                </div>
-                <div className="captured-grid">
-                  {capturedShots.map((src, idx) => (
-                    <div className="captured-card" key={idx}>
-                      {src ? (
-                        <>
-                          <img src={src} alt={`Shot ${idx + 1}`} />
-                          <span className="shot-badge">#{idx + 1}</span>
-                          <button
-                            className="slot-action-btn"
-                            onClick={() => handleSnapSlot(idx)}
-                            disabled={isCapturing || Boolean(mediaError)}
-                          >
-                            <RotateCcw size={12} />
-                            <span>RETAKE</span>
-                          </button>
-                        </>
-                      ) : (
-                        <div className="empty-shot-slot">
-                          <span>#{idx + 1}</span>
-                          <button
-                            className="btn btn-secondary btn-sm"
-                            onClick={() => handleSnapSlot(idx)}
-                            disabled={isCapturing || Boolean(mediaError)}
-                          >
-                            <Camera size={14} />
-                            <span>SNAP</span>
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {allShotsDone && !isCapturing && (
-                <PhotoStrip
-                  frames={capturedShots}
-                  localName={displayLocalName}
-                  remoteName={remoteNickname}
-                />
-              )}
-            </section>
-          )}
         </main>
       )}
     </div>
