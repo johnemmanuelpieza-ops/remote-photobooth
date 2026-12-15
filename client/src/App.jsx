@@ -232,7 +232,7 @@ export default function App() {
     canvas.height = tileH;
 
     const ctx = canvas.getContext('2d');
-    ctx.fillStyle = '#2b213a';
+    ctx.fillStyle = '#ffd6e8';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
     const localVideo = localVideoRef.current;
@@ -248,9 +248,9 @@ export default function App() {
       drawVideoCover(ctx, remoteVideo, tileW + gap, 0, tileW, tileH, true);
 
     if (!drewRemote) {
-      ctx.fillStyle = '#3b2d52';
+      ctx.fillStyle = '#fff0f6';
       ctx.fillRect(tileW + gap, 0, tileW, tileH);
-      ctx.fillStyle = '#f9a8d4';
+      ctx.fillStyle = '#b83b72';
       ctx.font = '700 22px "Silkscreen", monospace';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';

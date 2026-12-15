@@ -11,52 +11,52 @@ import {
 
 const THEMES = [
   {
-    name: 'MINT',
-    bg: 0x9fd19c,
-    fog: 0x93c796,
-    lightA: 0x88f7d6,
-    lightB: 0xc8ffb8,
-    ink: '#182913',
-    boxFill: 'rgba(232,250,222,0.84)',
-    boxFocus: 'rgba(246,255,238,0.94)',
-    halo: 'rgba(235,255,224,0.55)',
-    osd: '#182913',
+    name: 'MILK PINK',
+    bg: 0xffd6e8,
+    fog: 0xffc7e0,
+    lightA: 0xffffff,
+    lightB: 0xff9ec7,
+    ink: '#6b1d45',
+    boxFill: 'rgba(255,255,255,0.88)',
+    boxFocus: 'rgba(255,255,255,0.98)',
+    halo: 'rgba(255,255,255,0.75)',
+    osd: '#d94c88',
   },
   {
-    name: 'PS2 BLUE',
-    bg: 0x84b9e8,
-    fog: 0x79aee0,
-    lightA: 0x88e6ff,
-    lightB: 0xb8d4ff,
-    ink: '#0d1d3b',
-    boxFill: 'rgba(226,242,255,0.84)',
-    boxFocus: 'rgba(242,250,255,0.95)',
-    halo: 'rgba(225,244,255,0.55)',
-    osd: '#0d1d3b',
+    name: 'PEARL',
+    bg: 0xfff0f6,
+    fog: 0xffe4ef,
+    lightA: 0xffc8df,
+    lightB: 0xffffff,
+    ink: '#702048',
+    boxFill: 'rgba(255,244,249,0.90)',
+    boxFocus: 'rgba(255,255,255,0.98)',
+    halo: 'rgba(255,214,232,0.8)',
+    osd: '#e05692',
   },
   {
     name: 'PEACH',
-    bg: 0xe4b898,
-    fog: 0xdca987,
-    lightA: 0xffd7a8,
-    lightB: 0xffe4c4,
-    ink: '#33190d',
-    boxFill: 'rgba(255,242,228,0.84)',
-    boxFocus: 'rgba(255,250,242,0.95)',
-    halo: 'rgba(255,242,226,0.55)',
-    osd: '#33190d',
+    bg: 0xffdfd2,
+    fog: 0xffd0be,
+    lightA: 0xfff4ea,
+    lightB: 0xffb8cf,
+    ink: '#6b2434',
+    boxFill: 'rgba(255,250,247,0.90)',
+    boxFocus: 'rgba(255,255,255,0.98)',
+    halo: 'rgba(255,248,242,0.75)',
+    osd: '#d95b7a',
   },
   {
-    name: 'SAKURA',
-    bg: 0xdcb4d6,
-    fog: 0xd1a4cb,
-    lightA: 0xffc4ec,
-    lightB: 0xe4d0ff,
-    ink: '#2d122c',
-    boxFill: 'rgba(255,236,250,0.84)',
-    boxFocus: 'rgba(255,246,253,0.95)',
-    halo: 'rgba(255,238,252,0.55)',
-    osd: '#2d122c',
+    name: 'LILAC',
+    bg: 0xf0d6f7,
+    fog: 0xe6c4f0,
+    lightA: 0xffffff,
+    lightB: 0xffc4e6,
+    ink: '#531e63',
+    boxFill: 'rgba(253,247,255,0.90)',
+    boxFocus: 'rgba(255,255,255,0.98)',
+    halo: 'rgba(255,245,255,0.75)',
+    osd: '#a84cc9',
   },
 ];
 
@@ -115,10 +115,10 @@ const CRT_FRAGMENT_SHADER = /* glsl */ `
     float tubeDist = roundedBoxSDF(distP, vec2(0.985, 0.985), 0.14);
     float tubeMask = 1.0 - smoothstep(-0.012, 0.012, tubeDist);
 
-    // Dark satin tube rim
-    vec3 bezelColor = vec3(0.06, 0.065, 0.075);
-    float rimHighlight = smoothstep(0.04, 0.0, abs(tubeDist - 0.015)) * 0.16;
-    bezelColor += vec3(0.16, 0.18, 0.16) * rimHighlight;
+    // Soft rose-pink CRT tube rim blending cleanly with white/pink bezel
+    vec3 bezelColor = vec3(0.95, 0.68, 0.79);
+    float rimHighlight = smoothstep(0.04, 0.0, abs(tubeDist - 0.015)) * 0.22;
+    bezelColor += vec3(1.0, 0.94, 0.97) * rimHighlight;
 
     if (tubeMask <= 0.001 || cuv.x < 0.0 || cuv.x > 1.0 || cuv.y < 0.0 || cuv.y > 1.0) {
       gl_FragColor = vec4(bezelColor, 1.0);
@@ -126,7 +126,7 @@ const CRT_FRAGMENT_SHADER = /* glsl */ `
     }
 
     // Radial chromatic aberration
-    float chroma = 0.0024 * length(distP);
+    float chroma = 0.0022 * length(distP);
     vec2 chromaDir = length(distP) > 0.0001 ? normalize(distP) : vec2(0.0);
 
     vec3 sceneCol;
@@ -143,21 +143,21 @@ const CRT_FRAGMENT_SHADER = /* glsl */ `
 
     vec3 col = mix(sceneCol, uiRgb, clamp(uiAlpha, 0.0, 1.0));
 
-    // Gentle horizontal scanlines + fine RGB phosphor triad grid scaled by uScanStrength
-    float scan = 0.94 + 0.06 * sin(cuv.y * 768.0 * 3.14159);
-    float triad = 0.96 + 0.04 * sin(cuv.x * 1024.0 * 1.5);
+    // Gentle glossy horizontal scanlines + fine triad grid scaled by uScanStrength
+    float scan = 0.96 + 0.04 * sin(cuv.y * 768.0 * 3.14159);
+    float triad = 0.97 + 0.03 * sin(cuv.x * 1024.0 * 1.5);
     col *= mix(1.0, scan * triad, clamp(uScanStrength, 0.0, 1.0));
 
     // Convex CRT glass specular reflection in top-left
-    float glare = smoothstep(0.95, 0.05, length(distP - vec2(-0.48, 0.52))) * 0.14;
-    col += vec3(0.90, 0.98, 0.92) * glare;
+    float glare = smoothstep(0.95, 0.05, length(distP - vec2(-0.48, 0.52))) * 0.16;
+    col += vec3(1.0, 0.96, 0.99) * glare;
 
-    // Gentle edge falloff
-    float vig = smoothstep(1.52, 0.68, length(distP));
-    col *= mix(0.70, 1.0, vig);
+    // Bright, cute edge falloff
+    float vig = smoothstep(1.56, 0.68, length(distP));
+    col *= mix(0.84, 1.0, vig);
 
-    // Warm-up glow boost during beam expansion
-    col += vec3(0.25, 0.45, 0.30) * (1.0 - bootEase) * 0.8;
+    // Pink-white warm-up glow boost during beam expansion
+    col += vec3(1.0, 0.78, 0.88) * (1.0 - bootEase) * 0.65;
 
     // User brightness dial
     col *= uBrightness;
@@ -199,10 +199,10 @@ function drawPixelMotif(g, motif, cx, cy, col) {
 
 function createPhotoStripTexture(variant) {
   const palettes = [
-    { bg: '#f7f5eb', frame: '#2a4a3a', motif: '#a5f3c8' },
-    { bg: '#ffeaf2', frame: '#442b48', motif: '#ffc2dc' },
-    { bg: '#e6f4ff', frame: '#213a5c', motif: '#9cd8ff' },
-    { bg: '#fff4d8', frame: '#4a3520', motif: '#ffe082' },
+    { bg: '#ffffff', frame: '#f472a5', motif: '#ffffff' },
+    { bg: '#fff0f6', frame: '#d94c88', motif: '#ffe4ef' },
+    { bg: '#ffe2ef', frame: '#f06299', motif: '#fff7fb' },
+    { bg: '#ffffff', frame: '#ff8ab9', motif: '#fff0f6' },
   ];
   const pal = palettes[variant % palettes.length];
 
@@ -213,7 +213,7 @@ function createPhotoStripTexture(variant) {
 
   g.fillStyle = pal.bg;
   g.fillRect(0, 0, c.width, c.height);
-  g.strokeStyle = 'rgba(24, 41, 19, 0.25)';
+  g.strokeStyle = 'rgba(217, 76, 136, 0.35)';
   g.lineWidth = 4;
   g.strokeRect(2, 2, c.width - 4, c.height - 4);
 
@@ -236,9 +236,9 @@ function createPhotoStripTexture(variant) {
 
 function createPolaroidTexture(variant) {
   const palettes = [
-    { bg: '#fbf8ee', frame: '#2b4d3e', motif: '#a9f5cd' },
-    { bg: '#ffeef5', frame: '#462c4a', motif: '#ffb8d6' },
-    { bg: '#e9f6ff', frame: '#244166', motif: '#9ad6ff' },
+    { bg: '#ffffff', frame: '#f472a5', motif: '#ffffff' },
+    { bg: '#fff0f6', frame: '#d94c88', motif: '#ffe4ef' },
+    { bg: '#ffe4f0', frame: '#ff85b5', motif: '#ffffff' },
   ];
   const pal = palettes[variant % palettes.length];
 
@@ -249,7 +249,7 @@ function createPolaroidTexture(variant) {
 
   g.fillStyle = pal.bg;
   g.fillRect(0, 0, c.width, c.height);
-  g.strokeStyle = 'rgba(24, 41, 19, 0.22)';
+  g.strokeStyle = 'rgba(217, 76, 136, 0.35)';
   g.lineWidth = 4;
   g.strokeRect(2, 2, c.width - 4, c.height - 4);
 
@@ -423,10 +423,10 @@ export default function CrtHome3D({
     camera3D.position.set(0, 1.6, 11.2);
     camera3D.lookAt(0, 0.1, -1.5);
 
-    const hemiLight = new THREE.HemisphereLight(0xf6fff2, 0x35604d, 1.38);
+    const hemiLight = new THREE.HemisphereLight(0xffffff, 0xffb3d1, 1.45);
     scene3D.add(hemiLight);
 
-    const dirLight = new THREE.DirectionalLight(0xeafffa, 1.15);
+    const dirLight = new THREE.DirectionalLight(0xffffff, 1.15);
     dirLight.position.set(5, 9, 7);
     scene3D.add(dirLight);
 
@@ -516,24 +516,25 @@ export default function CrtHome3D({
     );
 
     const camGlassMat = new THREE.MeshPhongMaterial({
-      color: 0x162b26,
-      emissive: 0x1a4236,
+      color: 0x8f2d56,
+      emissive: 0xd94c88,
+      emissiveIntensity: 0.22,
       shininess: 140,
       specular: 0xffffff,
     });
     const camShellMat = new THREE.MeshPhongMaterial({
-      color: 0xe6fff2,
-      emissive: 0x2c634b,
-      emissiveIntensity: 0.28,
+      color: 0xffffff,
+      emissive: 0xff9ec7,
+      emissiveIntensity: 0.25,
       shininess: 120,
       specular: 0xffffff,
       transparent: true,
-      opacity: 0.74,
+      opacity: 0.88,
     });
     const camEdgeMat = new THREE.LineBasicMaterial({
-      color: 0xffffff,
+      color: 0xff7eb3,
       transparent: true,
-      opacity: 0.55,
+      opacity: 0.65,
     });
     disposables.mats.push(camGlassMat, camShellMat, camEdgeMat);
 
@@ -731,7 +732,7 @@ export default function CrtHome3D({
       uiCtx.fillStyle = theme.ink;
       uiCtx.fillText('NICKNAME', WIDTH / 2, boxY - 22);
 
-      uiCtx.fillStyle = 'rgba(0, 0, 0, 0.25)';
+      uiCtx.fillStyle = 'rgba(196, 82, 134, 0.28)';
       uiCtx.fillRect(boxX + 5, boxY + 5, boxW, boxH);
 
       uiCtx.fillStyle = focused ? theme.boxFocus : theme.boxFill;
@@ -748,7 +749,7 @@ export default function CrtHome3D({
         const displayStr = focused && blinkOn ? `${rawNick}_` : rawNick;
         uiCtx.fillText(displayStr, WIDTH / 2, boxY + boxH / 2 + 2, boxW - 28);
       } else {
-        uiCtx.fillStyle = focused ? theme.ink : 'rgba(24, 41, 19, 0.45)';
+        uiCtx.fillStyle = focused ? theme.ink : 'rgba(107, 29, 69, 0.45)';
         const placeholder = focused && blinkOn ? '_' : 'YOUR NAME...';
         uiCtx.fillText(placeholder, WIDTH / 2, boxY + boxH / 2 + 2, boxW - 28);
       }
