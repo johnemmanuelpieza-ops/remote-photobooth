@@ -23,7 +23,7 @@ import {
 } from './icons.jsx';
 import PhotoStrip from './PhotoStrip.jsx';
 import CrtHome3D from './CrtHome3D.jsx';
-import { playPs2Confirm, playTone } from './sound.js';
+import { playPs2Confirm, playPs2Hover, playTone, playTvKnobClick } from './sound.js';
 
 const RTC_CONFIG = {
   iceServers: [
@@ -639,49 +639,64 @@ export default function App() {
   };
 
   const displayLocalName = nickname.trim() || 'Player 1';
+  const isTvPage =
+    activeTab === 'home' || activeTab === 'about' || (activeTab === 'room' && !roomId);
+
+  const switchTab = (tab) => {
+    if (tab === activeTab) return;
+    playTvKnobClick();
+    setActiveTab(tab);
+  };
 
   return (
-    <div className={`app ${activeTab === 'home' ? 'is-home' : ''}`}>
-      {activeTab !== 'home' && (
+    <div className={`app ${isTvPage ? 'is-tv-page' : ''}`}>
+      {!isTvPage && (
         <nav className="navbar">
-          <div className="brand">
-            <span className="brand-icon">
-              <Camera size={18} />
-            </span>
-            <h1>PIXEL BOOTH</h1>
+          <div className="navbar-inner">
+            <div className="brand">
+              <span className="brand-icon">
+                <Camera size={16} />
+              </span>
+              <h1>PIXEL BOOTH</h1>
+            </div>
+
+            <div className="nav-links">
+              <button
+                type="button"
+                className={`nav-btn ${activeTab === 'home' ? 'active' : ''}`}
+                onClick={() => switchTab('home')}
+                onMouseEnter={playPs2Hover}
+              >
+                <span className={`hw-led ${activeTab === 'home' ? 'on' : ''}`} />
+                <Home size={14} />
+                <span>HOME</span>
+              </button>
+
+              <button
+                type="button"
+                className={`nav-btn ${activeTab === 'room' ? 'active' : ''}`}
+                onClick={() => switchTab('room')}
+                onMouseEnter={playPs2Hover}
+              >
+                <span className={`hw-led ${activeTab === 'room' ? 'on' : ''}`} />
+                <Users size={14} />
+                <span>ROOM</span>
+              </button>
+
+              <button
+                type="button"
+                className={`nav-btn ${activeTab === 'about' ? 'active' : ''}`}
+                onClick={() => switchTab('about')}
+                onMouseEnter={playPs2Hover}
+              >
+                <span className={`hw-led ${activeTab === 'about' ? 'on' : ''}`} />
+                <Info size={14} />
+                <span>ABOUT</span>
+              </button>
+            </div>
+
+            <div className="nav-status">{statusBadge()}</div>
           </div>
-
-          <div className="nav-links">
-            <button
-              type="button"
-              className={`nav-btn ${activeTab === 'home' ? 'active' : ''}`}
-              onClick={() => setActiveTab('home')}
-            >
-              <Home size={15} />
-              <span>HOME</span>
-            </button>
-
-            <button
-              type="button"
-              className={`nav-btn ${activeTab === 'room' ? 'active' : ''}`}
-              onClick={() => setActiveTab('room')}
-            >
-              <Users size={15} />
-              <span>ROOM</span>
-              {roomId && <span className="live-dot" title="Active Room" />}
-            </button>
-
-            <button
-              type="button"
-              className={`nav-btn ${activeTab === 'about' ? 'active' : ''}`}
-              onClick={() => setActiveTab('about')}
-            >
-              <Info size={15} />
-              <span>ABOUT</span>
-            </button>
-          </div>
-
-          <div className="nav-status">{statusBadge()}</div>
         </nav>
       )}
 
@@ -696,86 +711,179 @@ export default function App() {
         />
       )}
 
-      {activeTab === 'about' && (
-        <section className="card about-card">
-          <h2>HOW IT WORKS</h2>
-          <div className="about-steps">
-            <div className="about-step">
-              <span className="step-icon">
-                <Home size={20} />
-              </span>
-              <strong>1. CREATE</strong>
-              <span>Set nickname & open a room.</span>
+      {(activeTab === 'about' || (activeTab === 'room' && !roomId)) && (
+        <section className="crt3d-stage">
+          <div className="crt3d-tv-wrap">
+            <div className="crt3d-antennas" aria-hidden="true">
+              <div className="crt3d-antenna-base" />
+              <span className="crt3d-antenna crt3d-antenna-l" />
+              <span className="crt3d-antenna crt3d-antenna-r" />
             </div>
-            <div className="about-step">
-              <span className="step-icon">
-                <Link2 size={20} />
-              </span>
-              <strong>2. INVITE</strong>
-              <span>Send link to your friend.</span>
+
+            <div className="crt3d-tv-cabinet">
+              <div className="crt3d-screen-bay">
+                <div className="crt3d-screen-inner crt-static-screen">
+                  <div className="crt-osd-bar">
+                    <span>{activeTab === 'about' ? 'CH 02 // MANUAL' : 'CH 03 // LINK'}</span>
+                    <span>PIXEL BOOTH</span>
+                  </div>
+
+                  {activeTab === 'about' ? (
+                    <div className="crt-page-body">
+                      <h2 className="crt-page-title">HOW IT WORKS</h2>
+                      <div className="crt-about-grid">
+                        <div className="crt-about-card">
+                          <span className="crt-step-badge">01</span>
+                          <Home size={20} />
+                          <strong>CREATE</strong>
+                          <span>Set name &amp; open booth</span>
+                        </div>
+                        <div className="crt-about-card">
+                          <span className="crt-step-badge">02</span>
+                          <Link2 size={20} />
+                          <strong>INVITE</strong>
+                          <span>Send link to friend</span>
+                        </div>
+                        <div className="crt-about-card">
+                          <span className="crt-step-badge">03</span>
+                          <Camera size={20} />
+                          <strong>SNAP</strong>
+                          <span>Pose, retake &amp; save</span>
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        className="crt-inline-cta"
+                        onClick={handleCreateRoom}
+                        onMouseEnter={playPs2Hover}
+                      >
+                        <Camera size={15} />
+                        <span>&gt; START BOOTH</span>
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="crt-page-body">
+                      <h2 className="crt-page-title">JOIN ROOM</h2>
+                      <form className="crt-join-form" onSubmit={handleJoinByCode}>
+                        <div className="crt-field">
+                          <label htmlFor="join-nick">NICKNAME</label>
+                          <input
+                            id="join-nick"
+                            type="text"
+                            maxLength={18}
+                            value={nickname}
+                            onChange={(e) => handleNicknameChange(e.target.value)}
+                            placeholder="YOUR NAME..."
+                            className="crt-input"
+                          />
+                        </div>
+
+                        <div className="crt-field">
+                          <label htmlFor="join-code">ROOM CODE</label>
+                          <input
+                            id="join-code"
+                            type="text"
+                            maxLength={10}
+                            value={joinCodeInput}
+                            onChange={(e) => setJoinCodeInput(e.target.value.toUpperCase())}
+                            placeholder="CODE (e.g. A1B2C3)"
+                            className="crt-input"
+                          />
+                        </div>
+
+                        <div className="crt-join-actions">
+                          <button
+                            type="submit"
+                            className="crt-inline-cta"
+                            disabled={!joinCodeInput.trim()}
+                            onMouseEnter={playPs2Hover}
+                          >
+                            <span>&gt; JOIN</span>
+                          </button>
+                          <button
+                            type="button"
+                            className="crt-inline-cta crt-inline-ghost"
+                            onClick={handleCreateRoom}
+                            onMouseEnter={playPs2Hover}
+                          >
+                            <span>&gt; NEW ROOM</span>
+                          </button>
+                        </div>
+                      </form>
+                    </div>
+                  )}
+
+                  <div className="crt-static-glare" aria-hidden="true" />
+                </div>
+              </div>
+
+              <aside className="crt3d-tv-panel" aria-label="TV Channel Controls">
+                <div className="tv-panel-top-row">
+                  <span className="tv-pilot-led" title="Power On" />
+                  <span className="tv-ctrl-label">CHANNEL</span>
+                </div>
+
+                <div className="tv-panel-nav">
+                  <button
+                    type="button"
+                    className="tv-hw-btn"
+                    onClick={() => switchTab('home')}
+                    onMouseEnter={playPs2Hover}
+                  >
+                    <span className="hw-led" />
+                    <Home size={13} />
+                    <span>HOME</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    className="tv-hw-btn"
+                    onClick={() => switchTab('room')}
+                    onMouseEnter={playPs2Hover}
+                  >
+                    <span className={`hw-led ${activeTab === 'room' ? 'on' : ''}`} />
+                    <Users size={13} />
+                    <span>ROOM</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    className="tv-hw-btn"
+                    onClick={() => switchTab('about')}
+                    onMouseEnter={playPs2Hover}
+                  >
+                    <span className={`hw-led ${activeTab === 'about' ? 'on' : ''}`} />
+                    <Info size={13} />
+                    <span>ABOUT</span>
+                  </button>
+                </div>
+
+                <div className="tv-speaker-louver" aria-hidden="true" />
+              </aside>
             </div>
-            <div className="about-step">
-              <span className="step-icon">
-                <Camera size={20} />
-              </span>
-              <strong>3. SNAP</strong>
-              <span>Pose, retake, & save strip.</span>
+
+            <div className="crt3d-tv-feet" aria-hidden="true">
+              <span className="tv-foot" />
+              <span className="tv-foot" />
             </div>
           </div>
         </section>
       )}
 
-      {activeTab === 'room' && !roomId && (
-        <section className="card lobby">
-          <h2>JOIN ROOM</h2>
-          <p>Enter a room code or create one on Home.</p>
-
-          <form className="lobby-form" onSubmit={handleJoinByCode}>
-            <div className="input-with-icon">
-              <User size={16} />
-              <input
-                type="text"
-                maxLength={18}
-                value={nickname}
-                onChange={(e) => handleNicknameChange(e.target.value)}
-                placeholder="Your nickname"
-                className="text-input"
-              />
-            </div>
-
-            <div className="join-row">
-              <input
-                type="text"
-                maxLength={10}
-                value={joinCodeInput}
-                onChange={(e) => setJoinCodeInput(e.target.value.toUpperCase())}
-                placeholder="CODE (e.g. A1B2C3)"
-                className="text-input"
-              />
-              <button
-                type="submit"
-                className="btn btn-primary"
-                disabled={!joinCodeInput.trim()}
-              >
-                JOIN
-              </button>
-            </div>
-          </form>
-        </section>
-      )}
-
       {roomId && (
-        <main className={`card ${activeTab !== 'room' ? 'hidden-view' : ''}`}>
-          {roomError ? (
-            <div className="lobby">
-              <h2>ROOM FULL</h2>
-              <p>{roomError}</p>
-              <button className="btn btn-primary" onClick={handleCreateRoom}>
-                NEW ROOM
-              </button>
-            </div>
-          ) : (
-            <>
+        <main className={`tv-studio-cabinet ${activeTab !== 'room' ? 'hidden-view' : ''}`}>
+          <div className="tv-studio-faceplate">
+            {roomError ? (
+              <div className="lobby">
+                <h2>ROOM FULL</h2>
+                <p>{roomError}</p>
+                <button className="btn btn-primary" onClick={handleCreateRoom}>
+                  NEW ROOM
+                </button>
+              </div>
+            ) : (
+              <>
               <div className="room-top-bar">
                 <div className="share-bar">
                   <Link2 size={15} />
@@ -1040,6 +1148,7 @@ export default function App() {
               )}
             </>
           )}
+          </div>
         </main>
       )}
     </div>
