@@ -627,11 +627,11 @@ body {
   box-shadow: inset 0 0 0 2px var(--paper);
 }
 
-/* ---------- Home: Full-Viewport 3D PS2 + Curved CRT Screen ---------- */
+/* ---------- Home: Realistic Retro CRT TV + 3D PS2 Photobooth Screen ---------- */
 .app.is-home {
   max-width: 100%;
   min-height: 100dvh;
-  padding: 16px;
+  padding: 14px 16px 24px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -644,30 +644,134 @@ body {
   justify-content: center;
 }
 
-.crt3d-frame {
+.crt3d-tv-wrap {
   position: relative;
-  width: min(94vw, calc(88dvh * 4 / 3), 1040px);
-  aspect-ratio: 4 / 3;
-  padding: 14px;
-  border-radius: 30px / 24px;
-  background: linear-gradient(160deg, #3c3d49 0%, #24252e 60%, #17181f 100%);
-  border: 3px solid #121318;
+  width: min(95vw, 1040px);
+  padding-top: 54px;
+}
+
+/* Rabbit-Ear Antennas */
+.crt3d-antennas {
+  position: absolute;
+  top: 0;
+  right: 112px;
+  width: 160px;
+  height: 58px;
+  pointer-events: none;
+}
+
+.crt3d-antenna-base {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: 44px;
+  height: 14px;
+  transform: translateX(-50%);
+  background: linear-gradient(180deg, #3c3a3e, #1a191c);
+  border: 2px solid #0e0d10;
+  border-radius: 6px 6px 0 0;
+}
+
+.crt3d-antenna {
+  position: absolute;
+  bottom: 10px;
+  width: 4px;
+  height: 62px;
+  background: linear-gradient(90deg, #f3f1eb 0%, #9b978d 55%, #5b574f 100%);
+  border-radius: 2px;
+  transform-origin: bottom center;
+  box-shadow: 2px 2px 6px rgba(0, 0, 0, 0.45);
+}
+
+.crt3d-antenna::after {
+  content: '';
+  position: absolute;
+  top: -7px;
+  left: -4px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff4db, #c79f62 70%, #5a4222 100%);
+  border: 1.5px solid #2b1d0e;
+}
+
+.crt3d-antenna-l {
+  left: 68px;
+  transform: rotate(-28deg);
+}
+
+.crt3d-antenna-r {
+  right: 68px;
+  transform: rotate(26deg);
+}
+
+/* Walnut Wood-Grain Cabinet */
+.crt3d-tv-cabinet {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 216px;
+  gap: 14px;
+  padding: 20px;
+  border-radius: 18px;
+  background:
+    repeating-linear-gradient(
+      92deg,
+      rgba(38, 17, 6, 0.11) 0 3px,
+      transparent 3px 11px,
+      rgba(145, 86, 44, 0.08) 11px 16px
+    ),
+    repeating-linear-gradient(
+      178deg,
+      rgba(255, 210, 165, 0.04) 0 18px,
+      rgba(24, 10, 4, 0.06) 18px 38px
+    ),
+    linear-gradient(145deg, #8b522c 0%, #643618 48%, #47240e 100%);
+  border: 3px solid #241207;
   box-shadow:
-    inset 0 2px 0 rgba(255, 255, 255, 0.14),
-    inset 0 -4px 0 rgba(0, 0, 0, 0.45),
-    0 24px 60px rgba(0, 0, 0, 0.65);
+    inset 0 3px 0 rgba(255, 224, 186, 0.34),
+    inset 0 -8px 0 rgba(20, 8, 2, 0.45),
+    inset 3px 0 8px rgba(255, 200, 145, 0.16),
+    inset -4px 0 10px rgba(0, 0, 0, 0.35),
+    0 24px 55px rgba(0, 0, 0, 0.68);
+}
+
+/* Left: Recessed Champagne Faceplate + 4:3 CRT Screen */
+.crt3d-screen-bay {
+  padding: 15px;
+  border-radius: 12px;
+  background: linear-gradient(175deg, #e7decb 0%, #cfc3aa 58%, #b3a488 100%);
+  border: 3px solid #2b1d12;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.65),
+    inset 0 -4px 6px rgba(45, 30, 18, 0.25),
+    0 4px 10px rgba(0, 0, 0, 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.crt3d-screen-inner {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: 22px / 18px;
+  overflow: hidden;
+  background: #0f1114;
+  border: 4px solid #1c1d22;
+  box-shadow:
+    inset 0 0 14px rgba(0, 0, 0, 0.85),
+    0 2px 4px rgba(255, 255, 255, 0.45);
 }
 
 .crt3d-canvas {
   width: 100%;
   height: 100%;
   display: block;
-  border-radius: 20px / 16px;
 }
 
 .crt3d-overlay {
   position: absolute;
-  inset: 14px;
+  inset: 0;
   pointer-events: none;
 }
 
@@ -715,22 +819,227 @@ body {
 .crt3d-hit-1 { top: 72.7%; }
 .crt3d-hit-2 { top: 78.7%; }
 
-.crt3d-sfx-btn {
-  position: absolute;
-  right: 18px;
-  bottom: 14px;
-  padding: 4px 9px;
-  font-family: var(--px);
-  font-size: 9px;
-  color: #182913;
-  background: rgba(210, 238, 196, 0.68);
-  border: 2px solid #182913;
-  cursor: pointer;
-  pointer-events: auto;
+/* Right: Champagne TV Control Panel */
+.crt3d-tv-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 12px 12px;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #eae2d0 0%, #d5c9b1 55%, #bfb195 100%);
+  border: 3px solid #2b1d12;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.65),
+    inset 0 -3px 5px rgba(45, 30, 18, 0.25),
+    0 4px 10px rgba(0, 0, 0, 0.35);
 }
 
-.crt3d-sfx-btn:hover {
-  background: rgba(235, 255, 224, 0.92);
+.tv-knob-group {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.tv-knob-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.tv-pilot-led {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #ffda85, #ff7b1c 65%, #8a2c04 100%);
+  border: 1.5px solid #2b1d12;
+  box-shadow: 0 0 10px rgba(255, 136, 36, 0.9);
+  margin-bottom: 14px;
+}
+
+/* Sculpted Bakelite Rotary Knobs */
+.tv-knob {
+  position: relative;
+  border-radius: 50%;
+  border: 3px solid #161519;
+  background:
+    repeating-conic-gradient(
+      from 0deg,
+      #34333a 0deg 10deg,
+      #1e1d22 10deg 20deg
+    );
+  box-shadow:
+    inset 0 2px 3px rgba(255, 255, 255, 0.22),
+    0 5px 10px rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+  transition: transform 0.22s cubic-bezier(0.22, 0.85, 0.32, 1), filter 0.12s ease;
+}
+
+.tv-knob:hover {
+  filter: brightness(1.12);
+}
+
+.knob-main {
+  width: 72px;
+  height: 72px;
+}
+
+.knob-sub {
+  width: 54px;
+  height: 54px;
+}
+
+.tv-knob-cap {
+  position: absolute;
+  inset: 18%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #6b6873, #2c2b31 70%, #19181c 100%);
+  border: 2px solid rgba(255, 255, 255, 0.14);
+}
+
+.tv-knob-notch {
+  position: absolute;
+  top: 7px;
+  left: 50%;
+  width: 4px;
+  height: 15px;
+  margin-left: -2px;
+  border-radius: 2px;
+  background: #f5f1e6;
+  box-shadow: 0 0 3px rgba(0, 0, 0, 0.6);
+}
+
+.knob-sub .tv-knob-notch {
+  top: 5px;
+  height: 11px;
+  width: 3px;
+  margin-left: -1.5px;
+}
+
+.tv-ctrl-label {
+  font-family: var(--px);
+  font-size: 9px;
+  letter-spacing: 0.4px;
+  color: #3f3529;
+  text-align: center;
+}
+
+/* Tactile 2x2 Hardware Push-Buttons */
+.tv-hw-buttons {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 7px;
+}
+
+.tv-hw-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 6px;
+  font-family: var(--px);
+  font-size: 9px;
+  color: #2c241b;
+  background: linear-gradient(180deg, #ede6d7 0%, #cfc3ac 100%);
+  border: 2px solid #2b1d12;
+  border-radius: 4px;
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.75),
+    0 3px 0 #7a6b55;
+  cursor: pointer;
+  transition: transform 60ms ease, box-shadow 60ms ease;
+}
+
+.tv-hw-btn:hover {
+  filter: brightness(1.05);
+}
+
+.tv-hw-btn:active {
+  transform: translateY(2px);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.25), 0 1px 0 #7a6b55;
+}
+
+.hw-led {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #61584b;
+  border: 1px solid #2b1d12;
+}
+
+.hw-led.on {
+  background: #4ade80;
+  box-shadow: 0 0 6px rgba(74, 222, 128, 0.9);
+}
+
+.hw-led.on.pwr {
+  background: #fb7185;
+  box-shadow: 0 0 6px rgba(251, 113, 133, 0.9);
+}
+
+/* Recessed Speaker Slats + Chrome Emblem */
+.tv-speaker-louver {
+  width: 100%;
+  flex: 1;
+  min-height: 76px;
+  border-radius: 4px;
+  border: 2px solid #594b39;
+  background:
+    repeating-linear-gradient(
+      0deg,
+      #2b2219 0 3px,
+      #c6b99f 3px 8px
+    );
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.45);
+}
+
+.tv-brand-badge {
+  width: 100%;
+  padding: 4px 6px;
+  text-align: center;
+  font-family: var(--px);
+  font-size: 8px;
+  letter-spacing: 0.8px;
+  color: #242228;
+  background: linear-gradient(180deg, #f3f2ef 0%, #c8c6be 50%, #a4a199 100%);
+  border: 1.5px solid #3c3833;
+  border-radius: 3px;
+  box-shadow: inset 0 1px 0 #ffffff;
+}
+
+/* Molded TV Feet */
+.crt3d-tv-feet {
+  display: flex;
+  justify-content: space-between;
+  padding: 0 54px;
+}
+
+.tv-foot {
+  width: 68px;
+  height: 14px;
+  background: linear-gradient(180deg, #2d2926, #141210);
+  border-radius: 0 0 10px 10px;
+  box-shadow: 0 6px 12px rgba(0, 0, 0, 0.55);
+}
+
+@media (max-width: 760px) {
+  .crt3d-tv-cabinet {
+    grid-template-columns: 1fr;
+    padding: 14px;
+  }
+  .crt3d-antennas {
+    right: 36px;
+  }
+  .crt3d-tv-panel {
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .tv-speaker-louver {
+    display: none;
+  }
 }
 
 .crt-home-fallback {

@@ -108,3 +108,81 @@ export function playKeyClick() {
     // Ignore
   }
 }
+
+export function playTvKnobClick() {
+  if (sfxMuted) return;
+  try {
+    const ctx = getAudioContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    // Tactile mechanical rotary clunk
+    const clunk = ctx.createOscillator();
+    const clunkGain = ctx.createGain();
+    clunk.type = 'triangle';
+    clunk.frequency.setValueAtTime(190, now);
+    clunk.frequency.exponentialRampToValueAtTime(62, now + 0.048);
+    clunkGain.gain.setValueAtTime(0.14, now);
+    clunkGain.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
+    clunk.connect(clunkGain);
+    clunkGain.connect(ctx.destination);
+    clunk.start(now);
+    clunk.stop(now + 0.06);
+
+    // High-frequency detent click
+    const tick = ctx.createOscillator();
+    const tickGain = ctx.createGain();
+    tick.type = 'sine';
+    tick.frequency.setValueAtTime(1400, now);
+    tickGain.gain.setValueAtTime(0.03, now);
+    tickGain.gain.exponentialRampToValueAtTime(0.001, now + 0.014);
+    tick.connect(tickGain);
+    tickGain.connect(ctx.destination);
+    tick.start(now);
+    tick.stop(now + 0.018);
+
+    setTimeout(() => ctx.close(), 120);
+  } catch {
+    // Ignore
+  }
+}
+
+export function playTvPowerOn() {
+  if (sfxMuted) return;
+  try {
+    const ctx = getAudioContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    // Subtle CRT degauss / warm-up sweep
+    const sweep = ctx.createOscillator();
+    const sweepGain = ctx.createGain();
+    sweep.type = 'sine';
+    sweep.frequency.setValueAtTime(110, now);
+    sweep.frequency.exponentialRampToValueAtTime(440, now + 0.28);
+    sweepGain.gain.setValueAtTime(0.001, now);
+    sweepGain.gain.linearRampToValueAtTime(0.06, now + 0.04);
+    sweepGain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+    sweep.connect(sweepGain);
+    sweepGain.connect(ctx.destination);
+    sweep.start(now);
+    sweep.stop(now + 0.32);
+
+    // Soft harmonic chime
+    const chime = ctx.createOscillator();
+    const chimeGain = ctx.createGain();
+    chime.type = 'triangle';
+    chime.frequency.setValueAtTime(660, now + 0.08);
+    chimeGain.gain.setValueAtTime(0.001, now + 0.08);
+    chimeGain.gain.linearRampToValueAtTime(0.035, now + 0.12);
+    chimeGain.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+    chime.connect(chimeGain);
+    chimeGain.connect(ctx.destination);
+    chime.start(now + 0.08);
+    chime.stop(now + 0.34);
+
+    setTimeout(() => ctx.close(), 420);
+  } catch {
+    // Ignore
+  }
+}
