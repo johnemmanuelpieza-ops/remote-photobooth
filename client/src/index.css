@@ -340,3 +340,129 @@ body {
   background: rgba(15, 16, 22, 0.78);
   color: #ffffff;
 }
+
+.strip-section {
+  margin-top: 1.75rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--surface-border);
+}
+
+.strip-layout {
+  display: grid;
+  grid-template-columns: minmax(220px, 300px) 1fr;
+  gap: 1.75rem;
+  align-items: start;
+}
+
+@media (max-width: 720px) {
+  .strip-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+.strip-preview-wrap {
+  background: #10121a;
+  border: 1px solid var(--surface-border);
+  border-radius: 14px;
+  padding: 1rem;
+  display: flex;
+  justify-content: center;
+}
+
+.strip-preview-img {
+  width: 100%;
+  max-width: 280px;
+  height: auto;
+  border-radius: 6px;
+  box-shadow: 0 16px 35px rgba(0, 0, 0, 0.45);
+}
+
+.strip-customizer {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.custom-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.custom-group > label {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.theme-swatches {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));
+  gap: 0.5rem;
+}
+
+.swatch-btn {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.55rem 0.75rem;
+  border-radius: 10px;
+  border: 1px solid var(--surface-border);
+  background: #12141d;
+  color: var(--text);
+  font-size: 0.85rem;
+  font-weight: 500;
+  cursor: pointer;
+  text-align: left;
+}
+
+.swatch-btn.active {
+  border-color: var(--accent);
+  background: rgba(255, 92, 138, 0.12);
+}
+
+.swatch-dot {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 1px solid;
+  flex-shrink: 0;
+}
+
+.border-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.text-input {
+  width: 100%;
+  padding: 0.7rem 0.9rem;
+  border-radius: 10px;
+  border: 1px solid var(--surface-border);
+  background: #12141d;
+  color: var(--text);
+  font-size: 0.95rem;
+}
+
+.text-input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-size: 0.92rem;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.checkbox-row input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+}

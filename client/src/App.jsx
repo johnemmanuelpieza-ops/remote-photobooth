@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
+import PhotoStrip from './PhotoStrip.jsx';
 
 const RTC_CONFIG = {
   iceServers: [
@@ -277,10 +278,21 @@ export default function App() {
     async function startRoomSession() {
       setMediaError('');
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: { width: { ideal: 1280 }, height: { ideal: 960 }, facingMode: 'user' },
-          audio: true,
-        });
+        let stream;
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({
+            video: { width: { ideal: 1280 }, height: { ideal: 960 }, facingMode: 'user' },
+            audio: true,
+          });
+        } catch (firstErr) {
+          // Fallback to video-only if no mic is available
+          if (firstErr.name === 'NotFoundError' || firstErr.name === 'OverconstrainedError') {
+            stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+            setMicEnabled(false);
+          } else {
+            throw firstErr;
+          }
+        }
 
         if (cancelled) {
           stream.getTracks().forEach((t) => t.stop());
@@ -426,6 +438,19 @@ export default function App() {
     setRoomId(newId);
   };
 
+  const handleLeaveRoom = () => {
+    const url = new URL(window.location.href);
+    url.searchParams.delete('room');
+    window.history.pushState({}, '', url);
+    setCapturedFrames([]);
+    setIsCapturing(false);
+    setCountdown(null);
+    setPeerCount(0);
+    setRoomError('');
+    setMediaError('');
+    setRoomId(null);
+  };
+
   const handleCopyLink = async () => {
     if (!shareUrl) return;
     await navigator.clipboard.writeText(shareUrl);
@@ -526,6 +551,9 @@ export default function App() {
             <code>{shareUrl}</code>
             <button className="btn btn-secondary" onClick={handleCopyLink}>
               {copied ? 'Copied!' : 'Copy Link'}
+            </button>
+            <button className="btn btn-secondary" onClick={handleLeaveRoom}>
+              Leave
             </button>
           </div>
 
@@ -629,13 +657,10 @@ export default function App() {
             </button>
           </div>
 
-          {capturedFrames.length > 0 && (
+          {capturedFrames.length > 0 && isCapturing && (
             <section className="captured-section">
               <div className="captured-header">
-                <h3>Captured Shots ({capturedFrames.length})</h3>
-                <span className="muted-note">
-                  Next in Step 4: Turn these into a custom photo strip!
-                </span>
+                <h3>Snapping Shots ({capturedFrames.length}/{totalShotsInRun})</h3>
               </div>
               <div className="captured-grid">
                 {capturedFrames.map((src, idx) => (
@@ -646,6 +671,10 @@ export default function App() {
                 ))}
               </div>
             </section>
+          )}
+
+          {capturedFrames.length > 0 && !isCapturing && (
+            <PhotoStrip frames={capturedFrames} />
           )}
         </main>
       )}
