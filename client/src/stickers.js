@@ -3,6 +3,7 @@ export const STICKER_CATEGORIES = [
   { id: 'bubbles', label: 'Bubbles' },
   { id: 'hearts', label: 'Hearts' },
   { id: 'cute', label: 'Cute' },
+  { id: 'custom', label: 'Custom' },
 ];
 
 export const STICKER_ASSETS = [

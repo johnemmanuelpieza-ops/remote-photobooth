@@ -6,6 +6,7 @@ import {
   Sparkles,
   Sticker,
   Trash2,
+  Upload,
   X,
   ZoomIn,
   ZoomOut,
@@ -34,7 +35,7 @@ const BORDER_STYLES = {
   polaroid: { padX: 46, padTop: 46, gap: 24, footer: 130 },
 };
 
-const ZOOM_LEVELS = [1, 1.35, 1.75, 2.2];
+const FULLSCREEN_ZOOMS = [1, 1.3, 1.6, 1.9];
 
 function loadImage(src) {
   return new Promise((resolve, reject) => {
@@ -108,6 +109,69 @@ function drawNameTag(ctx, label, x, y, alignRight = false) {
   ctx.restore();
 }
 
+async function processCustomStickerFile(file, roundCrop) {
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const img = await loadImage(objectUrl);
+    const maxDim = 320;
+    let outW;
+    let outH;
+
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+
+    if (roundCrop) {
+      outW = 240;
+      outH = 240;
+      canvas.width = outW;
+      canvas.height = outH;
+      const side = Math.min(img.width, img.height);
+      const sx = (img.width - side) / 2;
+      const sy = (img.height - side) / 2;
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(outW / 2, outH / 2, outW / 2 - 4, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = '#f48fb1';
+      ctx.stroke();
+      ctx.restore();
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(outW / 2, outH / 2, outW / 2 - 12, 0, Math.PI * 2);
+      ctx.clip();
+      ctx.drawImage(img, sx, sy, side, side, 12, 12, outW - 24, outH - 24);
+      ctx.restore();
+    } else {
+      const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+      outW = Math.max(32, Math.round(img.width * scale));
+      outH = Math.max(32, Math.round(img.height * scale));
+      canvas.width = outW;
+      canvas.height = outH;
+      ctx.drawImage(img, 0, 0, outW, outH);
+    }
+
+    let dataUrl = canvas.toDataURL('image/png');
+    if (dataUrl.length > 260_000) {
+      dataUrl = canvas.toDataURL('image/webp', 0.86);
+    }
+
+    const baseName = (file.name || 'Custom').replace(/\.[^.]+$/, '').trim().slice(0, 18) || 'Custom';
+    return {
+      id: `custom-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+      name: baseName,
+      dataUrl,
+      width: outW,
+      height: outH,
+    };
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
 export default function PhotoStrip({
   frames,
   localName = 'You',
@@ -119,6 +183,9 @@ export default function PhotoStrip({
   onStickerUpdate,
   onStickerDelete,
   onStickersClear,
+  customStickers: controlledCustomStickers,
+  onCustomStickerAdd,
+  onCustomStickerDelete,
   peerCursor = null,
   onCursorMove,
 }) {
@@ -130,20 +197,27 @@ export default function PhotoStrip({
   const [localStripFilter, setLocalStripFilter] = useState('per-shot');
   const [stickerCategory, setStickerCategory] = useState('hats');
   const [localStickers, setLocalStickers] = useState([]);
+  const [localCustomStickers, setLocalCustomStickers] = useState([]);
+  const [roundCrop, setRoundCrop] = useState(true);
+  const [customUploadError, setCustomUploadError] = useState('');
   const [selectedStickerUid, setSelectedStickerUid] = useState(null);
   const [activeGestureUid, setActiveGestureUid] = useState(null);
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const [zoomIdx, setZoomIdx] = useState(0);
   const [stripSize, setStripSize] = useState({ width: 720, height: 1100 });
   const [stripUrl, setStripUrl] = useState('');
 
   const stageRef = useRef(null);
   const gestureRef = useRef(null);
+  const fileInputRef = useRef(null);
 
   const stripFilter =
     controlledStripFilter !== undefined ? controlledStripFilter : localStripFilter;
   const placedStickers =
     controlledStickers !== undefined ? controlledStickers : localStickers;
-  const zoom = ZOOM_LEVELS[zoomIdx];
+  const customStickers =
+    controlledCustomStickers !== undefined ? controlledCustomStickers : localCustomStickers;
+  const zoom = FULLSCREEN_ZOOMS[zoomIdx];
 
   const stripFilterOptions = useMemo(
     () => [
@@ -164,6 +238,23 @@ export default function PhotoStrip({
       setLocalStripFilter(nextId);
     }
   };
+
+  useEffect(() => {
+    if (!isFullscreen) return undefined;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setIsFullscreen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isFullscreen]);
 
   useEffect(() => {
     if (!frames || frames.length === 0) {
@@ -288,6 +379,25 @@ export default function PhotoStrip({
     };
   }, [frames, themeId, borderStyle, caption, showDate, showNames, localName, remoteName, stripFilter]);
 
+  const resolveStickerAsset = (stickerId) => {
+    const custom = customStickers.find((c) => c.id === stickerId);
+    if (custom) {
+      return {
+        src: custom.dataUrl,
+        name: custom.name || 'Custom',
+        width: custom.width || 200,
+        height: custom.height || 200,
+      };
+    }
+    const builtIn = getStickerById(stickerId);
+    return {
+      src: stickerToDataUri(builtIn.svg),
+      name: builtIn.name,
+      width: builtIn.width,
+      height: builtIn.height,
+    };
+  };
+
   const emitStickerUpdate = (uid, patch, forceImmediate = false) => {
     if (onStickerUpdate) {
       onStickerUpdate(uid, patch, forceImmediate);
@@ -311,6 +421,34 @@ export default function PhotoStrip({
       setLocalStickers((prev) => [...prev, newSticker]);
     }
     setSelectedStickerUid(uid);
+  };
+
+  const handleCustomUploadChange = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setCustomUploadError('');
+
+    try {
+      const customSticker = await processCustomStickerFile(file, roundCrop);
+      if (onCustomStickerAdd) {
+        onCustomStickerAdd(customSticker);
+      } else {
+        setLocalCustomStickers((prev) => [...prev, customSticker].slice(-16));
+      }
+      handleAddSticker(customSticker.id);
+    } catch {
+      setCustomUploadError('Could not load that image. Try a PNG or JPG.');
+    }
+  };
+
+  const handleRemoveCustomSticker = (e, id) => {
+    e.stopPropagation();
+    if (onCustomStickerDelete) {
+      onCustomStickerDelete(id);
+    } else {
+      setLocalCustomStickers((prev) => prev.filter((c) => c.id !== id));
+    }
   };
 
   const duplicateSticker = (uid) => {
@@ -502,8 +640,8 @@ export default function PhotoStrip({
       ctx.drawImage(baseImg, 0, 0, stripSize.width, stripSize.height);
 
       for (const s of placedStickers) {
-        const asset = getStickerById(s.stickerId);
-        const stickerImg = await loadImage(stickerToDataUri(asset.svg));
+        const asset = resolveStickerAsset(s.stickerId);
+        const stickerImg = await loadImage(asset.src);
         const drawW = stripSize.width * 0.22 * s.scale;
         const drawH = drawW * (asset.height / asset.width);
         ctx.save();
@@ -525,6 +663,322 @@ export default function PhotoStrip({
 
   const visibleStickers = STICKER_ASSETS.filter((s) => s.category === stickerCategory);
 
+  const renderInteractiveStage = (widthPx) =>
+    stripUrl ? (
+      <div
+        ref={stageRef}
+        className="strip-preview-stage"
+        style={{ width: `${widthPx}px` }}
+        onPointerDown={() => setSelectedStickerUid(null)}
+        onPointerMove={handleStagePointerMove}
+        onPointerLeave={handleStagePointerLeave}
+      >
+        <img
+          src={stripUrl}
+          alt="Photo strip preview"
+          className="strip-preview-img"
+          draggable={false}
+        />
+
+        {placedStickers.map((s) => {
+          const asset = resolveStickerAsset(s.stickerId);
+          const isSelected = s.uid === selectedStickerUid;
+          const isDragging = s.uid === activeGestureUid;
+          return (
+            <div
+              key={s.uid}
+              className={`placed-sticker ${isSelected ? 'selected' : ''} ${
+                isDragging ? 'dragging' : ''
+              }`}
+              style={{
+                left: `${s.x * 100}%`,
+                top: `${s.y * 100}%`,
+                width: `${22 * s.scale}%`,
+                transform: `translate(-50%, -50%) rotate(${s.rotation}deg)`,
+              }}
+              onPointerDown={(e) => handleBodyPointerDown(e, s.uid)}
+              onPointerMove={(e) => handleGesturePointerMove(e, s.uid)}
+              onPointerUp={(e) => handleGesturePointerUp(e, s.uid)}
+            >
+              <img src={asset.src} alt={asset.name} draggable={false} />
+
+              {isSelected && (
+                <>
+                  <button
+                    type="button"
+                    className="sticker-rotate-handle"
+                    onPointerDown={(e) => handleRotatePointerDown(e, s.uid)}
+                    onPointerMove={(e) => handleGesturePointerMove(e, s.uid)}
+                    onPointerUp={(e) => handleGesturePointerUp(e, s.uid)}
+                    aria-label="Rotate sticker"
+                    title="Drag to rotate"
+                  >
+                    <RotateCw size={11} />
+                  </button>
+
+                  {['nw', 'ne', 'sw', 'se'].map((corner) => (
+                    <span
+                      key={corner}
+                      className={`sticker-resize-handle ${corner}`}
+                      onPointerDown={(e) => handleResizePointerDown(e, s.uid)}
+                      onPointerMove={(e) => handleGesturePointerMove(e, s.uid)}
+                      onPointerUp={(e) => handleGesturePointerUp(e, s.uid)}
+                      role="slider"
+                      aria-label={`Resize sticker ${corner}`}
+                      aria-valuenow={Math.round((s.scale || 1) * 100)}
+                      title="Drag corner to resize"
+                    />
+                  ))}
+
+                  <div
+                    className="sticker-mini-actions"
+                    onPointerDown={(e) => e.stopPropagation()}
+                  >
+                    <button
+                      type="button"
+                      className="sticker-mini-btn"
+                      onClick={() => duplicateSticker(s.uid)}
+                      aria-label="Duplicate sticker"
+                      title="Duplicate"
+                    >
+                      <Copy size={11} />
+                    </button>
+                    <button
+                      type="button"
+                      className="sticker-mini-btn"
+                      onClick={() => deleteSticker(s.uid)}
+                      aria-label="Remove sticker"
+                      title="Remove"
+                    >
+                      <X size={11} />
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          );
+        })}
+
+        {peerCursor?.active && (
+          <div
+            className="peer-strip-cursor"
+            style={{
+              left: `${peerCursor.x * 100}%`,
+              top: `${peerCursor.y * 100}%`,
+            }}
+          >
+            <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="M4 3l7.2 17.5 2.7-6.4 6.4-2.7L4 3z"
+                fill="#ff5c9f"
+                stroke="#ffffff"
+                strokeWidth="2.2"
+                strokeLinejoin="round"
+              />
+            </svg>
+            <span className="peer-cursor-tag">
+              {peerCursor.name || remoteName || 'Friend'}
+            </span>
+          </div>
+        )}
+      </div>
+    ) : null;
+
+  const renderSettingsPanel = () => (
+    <div className="strip-customizer">
+      <div className="custom-group">
+        <label>
+          <Sparkles size={13} /> Photo Filter
+        </label>
+        <FilterDropdown
+          value={stripFilter}
+          onChange={handleStripFilterSelect}
+          options={stripFilterOptions}
+          ariaLabel="Photo strip filter"
+          hint="Synced for both of you"
+        />
+      </div>
+
+      <div className="custom-group">
+        <div className="custom-group-header">
+          <label>
+            <Sticker size={13} /> Stickers
+          </label>
+          {placedStickers.length > 0 && (
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={clearAllStickers}
+            >
+              <Trash2 size={12} />
+              <span>Clear All</span>
+            </button>
+          )}
+        </div>
+
+        <div className="sticker-tabs">
+          {STICKER_CATEGORIES.map((cat) => (
+            <button
+              key={cat.id}
+              type="button"
+              className={`btn btn-sm ${stickerCategory === cat.id ? 'btn-primary' : 'btn-secondary'}`}
+              onClick={() => setStickerCategory(cat.id)}
+            >
+              {cat.label}
+            </button>
+          ))}
+        </div>
+
+        {stickerCategory === 'custom' ? (
+          <>
+            <div className="custom-sticker-bar">
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp,image/gif"
+                onChange={handleCustomUploadChange}
+                className="sr-only-input"
+                aria-label="Upload custom sticker image"
+              />
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() => fileInputRef.current?.click()}
+              >
+                <Upload size={14} />
+                <span>Upload Sticker</span>
+              </button>
+              <label className="checkbox-row custom-crop-toggle">
+                <input
+                  type="checkbox"
+                  checked={roundCrop}
+                  onChange={(e) => setRoundCrop(e.target.checked)}
+                />
+                <span>Round Cut</span>
+              </label>
+            </div>
+            {customUploadError && <p className="custom-upload-err">{customUploadError}</p>}
+
+            {customStickers.length === 0 ? (
+              <p className="custom-empty-msg">
+                Upload any photo or PNG to make cute stickers for your strip!
+              </p>
+            ) : (
+              <div className="sticker-grid">
+                {customStickers.map((cs) => (
+                  <div className="sticker-thumb-wrap" key={cs.id}>
+                    <button
+                      type="button"
+                      className="sticker-thumb-btn"
+                      onClick={() => handleAddSticker(cs.id)}
+                      title={`Add ${cs.name}`}
+                    >
+                      <img src={cs.dataUrl} alt={cs.name} />
+                      <span>{cs.name}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="custom-sticker-remove"
+                      onClick={(e) => handleRemoveCustomSticker(e, cs.id)}
+                      aria-label={`Delete ${cs.name}`}
+                      title="Delete custom sticker"
+                    >
+                      <X size={10} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </>
+        ) : (
+          <div className="sticker-grid">
+            {visibleStickers.map((asset) => (
+              <button
+                key={asset.id}
+                type="button"
+                className="sticker-thumb-btn"
+                onClick={() => handleAddSticker(asset.id)}
+                title={`Add ${asset.name}`}
+              >
+                <img src={stickerToDataUri(asset.svg)} alt={asset.name} />
+                <span>{asset.name}</span>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="custom-group">
+        <label>Theme</label>
+        <div className="theme-swatches">
+          {STRIP_THEMES.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              className={`swatch-btn ${themeId === t.id ? 'active' : ''}`}
+              onClick={() => setThemeId(t.id)}
+            >
+              <span
+                className="swatch-dot"
+                style={{ background: t.bg, borderColor: t.border }}
+              />
+              <span>{t.label}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="custom-group">
+        <label>Border</label>
+        <div className="border-pills">
+          {['slim', 'classic', 'polaroid'].map((style) => (
+            <button
+              key={style}
+              type="button"
+              className={`btn ${borderStyle === style ? 'btn-primary' : 'btn-secondary'}`}
+              onClick={() => setBorderStyle(style)}
+            >
+              {style.charAt(0).toUpperCase() + style.slice(1)}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="custom-group">
+        <label htmlFor="strip-caption">Caption</label>
+        <input
+          id="strip-caption"
+          type="text"
+          maxLength={32}
+          value={caption}
+          onChange={(e) => setCaption(e.target.value)}
+          placeholder="Bunny Booth"
+          className="text-input"
+        />
+      </div>
+
+      <div className="toggle-row">
+        <label className="checkbox-row">
+          <input
+            type="checkbox"
+            checked={showNames}
+            onChange={(e) => setShowNames(e.target.checked)}
+          />
+          <span>Show Names</span>
+        </label>
+
+        <label className="checkbox-row">
+          <input
+            type="checkbox"
+            checked={showDate}
+            onChange={(e) => setShowDate(e.target.checked)}
+          />
+          <span>Date</span>
+        </label>
+      </div>
+    </div>
+  );
+
   return (
     <section className="strip-section">
       <div className="captured-header">
@@ -537,300 +991,111 @@ export default function PhotoStrip({
 
       <div className="strip-layout">
         <div className="strip-preview-wrap">
-          <div className="strip-zoom-bar" aria-label="Photo strip zoom">
-            <button
-              type="button"
-              className="btn-icon-round"
-              onClick={() => setZoomIdx((i) => Math.max(0, i - 1))}
-              disabled={zoomIdx === 0}
-              aria-label="Zoom out"
-              title="Zoom out"
-            >
-              <ZoomOut size={15} />
-            </button>
-            <button
-              type="button"
-              className="strip-zoom-pill"
-              onClick={() => setZoomIdx(0)}
-              title="Reset zoom"
-            >
-              {Math.round(zoom * 100)}%
-            </button>
-            <button
-              type="button"
-              className="btn-icon-round"
-              onClick={() => setZoomIdx((i) => Math.min(ZOOM_LEVELS.length - 1, i + 1))}
-              disabled={zoomIdx === ZOOM_LEVELS.length - 1}
-              aria-label="Zoom in"
-              title="Zoom in"
-            >
-              <ZoomIn size={15} />
-            </button>
-          </div>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm strip-expand-btn"
+            onClick={() => {
+              setZoomIdx(0);
+              setIsFullscreen(true);
+            }}
+            aria-label="Zoom in photo strip"
+          >
+            <ZoomIn size={15} />
+            <span>Zoom In</span>
+          </button>
 
-          <div className="strip-zoom-viewport">
-            {stripUrl && (
-              <div
-                ref={stageRef}
-                className="strip-preview-stage"
-                style={{ width: `${Math.round(280 * zoom)}px` }}
-                onPointerDown={() => setSelectedStickerUid(null)}
-                onPointerMove={handleStagePointerMove}
-                onPointerLeave={handleStagePointerLeave}
-              >
-                <img
-                  src={stripUrl}
-                  alt="Photo strip preview"
-                  className="strip-preview-img"
-                  draggable={false}
-                />
-
-                {placedStickers.map((s) => {
-                  const asset = getStickerById(s.stickerId);
-                  const isSelected = s.uid === selectedStickerUid;
-                  const isDragging = s.uid === activeGestureUid;
-                  return (
-                    <div
-                      key={s.uid}
-                      className={`placed-sticker ${isSelected ? 'selected' : ''} ${
-                        isDragging ? 'dragging' : ''
-                      }`}
-                      style={{
-                        left: `${s.x * 100}%`,
-                        top: `${s.y * 100}%`,
-                        width: `${22 * s.scale}%`,
-                        transform: `translate(-50%, -50%) rotate(${s.rotation}deg)`,
-                      }}
-                      onPointerDown={(e) => handleBodyPointerDown(e, s.uid)}
-                      onPointerMove={(e) => handleGesturePointerMove(e, s.uid)}
-                      onPointerUp={(e) => handleGesturePointerUp(e, s.uid)}
-                    >
-                      <img
-                        src={stickerToDataUri(asset.svg)}
-                        alt={asset.name}
-                        draggable={false}
-                      />
-
-                      {isSelected && (
-                        <>
-                          <button
-                            type="button"
-                            className="sticker-rotate-handle"
-                            onPointerDown={(e) => handleRotatePointerDown(e, s.uid)}
-                            onPointerMove={(e) => handleGesturePointerMove(e, s.uid)}
-                            onPointerUp={(e) => handleGesturePointerUp(e, s.uid)}
-                            aria-label="Rotate sticker"
-                            title="Drag to rotate"
-                          >
-                            <RotateCw size={11} />
-                          </button>
-
-                          {['nw', 'ne', 'sw', 'se'].map((corner) => (
-                            <span
-                              key={corner}
-                              className={`sticker-resize-handle ${corner}`}
-                              onPointerDown={(e) => handleResizePointerDown(e, s.uid)}
-                              onPointerMove={(e) => handleGesturePointerMove(e, s.uid)}
-                              onPointerUp={(e) => handleGesturePointerUp(e, s.uid)}
-                              role="slider"
-                              aria-label={`Resize sticker ${corner}`}
-                              aria-valuenow={Math.round((s.scale || 1) * 100)}
-                              title="Drag corner to resize"
-                            />
-                          ))}
-
-                          <div
-                            className="sticker-mini-actions"
-                            onPointerDown={(e) => e.stopPropagation()}
-                          >
-                            <button
-                              type="button"
-                              className="sticker-mini-btn"
-                              onClick={() => duplicateSticker(s.uid)}
-                              aria-label="Duplicate sticker"
-                              title="Duplicate"
-                            >
-                              <Copy size={11} />
-                            </button>
-                            <button
-                              type="button"
-                              className="sticker-mini-btn"
-                              onClick={() => deleteSticker(s.uid)}
-                              aria-label="Remove sticker"
-                              title="Remove"
-                            >
-                              <X size={11} />
-                            </button>
-                          </div>
-                        </>
-                      )}
-                    </div>
-                  );
-                })}
-
-                {peerCursor?.active && (
-                  <div
-                    className="peer-strip-cursor"
-                    style={{
-                      left: `${peerCursor.x * 100}%`,
-                      top: `${peerCursor.y * 100}%`,
-                    }}
-                  >
-                    <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
-                      <path
-                        d="M4 3l7.2 17.5 2.7-6.4 6.4-2.7L4 3z"
-                        fill="#ff5c9f"
-                        stroke="#ffffff"
-                        strokeWidth="2.2"
-                        strokeLinejoin="round"
-                      />
-                    </svg>
-                    <span className="peer-cursor-tag">
-                      {peerCursor.name || remoteName || 'Friend'}
-                    </span>
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-
-          <p className="sticker-hint">
-            {placedStickers.length > 0
-              ? 'Drag to move, pull corners to resize, top handle to rotate — synced live!'
-              : 'Pick a sticker or zoom in — you both edit together in real time!'}
-          </p>
+          {!isFullscreen ? (
+            renderInteractiveStage(280)
+          ) : (
+            stripUrl && (
+              <img
+                src={stripUrl}
+                alt="Photo strip preview"
+                className="strip-preview-img"
+                draggable={false}
+              />
+            )
+          )}
         </div>
 
-        <div className="strip-customizer">
-          <div className="custom-group">
-            <label>
-              <Sparkles size={13} /> Photo Filter
-            </label>
-            <FilterDropdown
-              value={stripFilter}
-              onChange={handleStripFilterSelect}
-              options={stripFilterOptions}
-              ariaLabel="Photo strip filter"
-              hint="Synced for both of you"
-            />
-          </div>
+        {!isFullscreen && renderSettingsPanel()}
+      </div>
 
-          <div className="custom-group">
-            <div className="custom-group-header">
-              <label>
-                <Sticker size={13} /> Stickers
-              </label>
-              {placedStickers.length > 0 && (
+      {isFullscreen && (
+        <div
+          className="strip-fullscreen-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Photo Strip Studio"
+        >
+          <div className="strip-fullscreen-shell">
+            <div className="strip-fullscreen-header">
+              <h3>Photo Strip Studio</h3>
+
+              <div className="strip-zoom-bar" aria-label="Full screen strip zoom">
+                <button
+                  type="button"
+                  className="btn-icon-round"
+                  onClick={() => setZoomIdx((i) => Math.max(0, i - 1))}
+                  disabled={zoomIdx === 0}
+                  aria-label="Zoom out"
+                  title="Zoom out"
+                >
+                  <ZoomOut size={15} />
+                </button>
+                <button
+                  type="button"
+                  className="strip-zoom-pill"
+                  onClick={() => setZoomIdx(0)}
+                  title="Reset zoom"
+                >
+                  {Math.round(zoom * 100)}%
+                </button>
+                <button
+                  type="button"
+                  className="btn-icon-round"
+                  onClick={() =>
+                    setZoomIdx((i) => Math.min(FULLSCREEN_ZOOMS.length - 1, i + 1))
+                  }
+                  disabled={zoomIdx === FULLSCREEN_ZOOMS.length - 1}
+                  aria-label="Zoom in"
+                  title="Zoom in"
+                >
+                  <ZoomIn size={15} />
+                </button>
+              </div>
+
+              <div className="strip-fullscreen-actions">
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={handleDownload}
+                  disabled={!stripUrl}
+                >
+                  <Download size={15} />
+                  <span>Save PNG</span>
+                </button>
                 <button
                   type="button"
                   className="btn btn-secondary btn-sm"
-                  onClick={clearAllStickers}
+                  onClick={() => setIsFullscreen(false)}
+                  aria-label="Close full screen"
                 >
-                  <Trash2 size={12} />
-                  <span>Clear All</span>
+                  <X size={15} />
+                  <span>Close</span>
                 </button>
-              )}
+              </div>
             </div>
 
-            <div className="sticker-tabs">
-              {STICKER_CATEGORIES.map((cat) => (
-                <button
-                  key={cat.id}
-                  type="button"
-                  className={`btn btn-sm ${stickerCategory === cat.id ? 'btn-primary' : 'btn-secondary'}`}
-                  onClick={() => setStickerCategory(cat.id)}
-                >
-                  {cat.label}
-                </button>
-              ))}
+            <div className="strip-fullscreen-body">
+              <div className="strip-fullscreen-canvas-pane">
+                {renderInteractiveStage(Math.round(400 * zoom))}
+              </div>
+              <div className="strip-fullscreen-sidebar">{renderSettingsPanel()}</div>
             </div>
-
-            <div className="sticker-grid">
-              {visibleStickers.map((asset) => (
-                <button
-                  key={asset.id}
-                  type="button"
-                  className="sticker-thumb-btn"
-                  onClick={() => handleAddSticker(asset.id)}
-                  title={`Add ${asset.name}`}
-                >
-                  <img src={stickerToDataUri(asset.svg)} alt={asset.name} />
-                  <span>{asset.name}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="custom-group">
-            <label>Theme</label>
-            <div className="theme-swatches">
-              {STRIP_THEMES.map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  className={`swatch-btn ${themeId === t.id ? 'active' : ''}`}
-                  onClick={() => setThemeId(t.id)}
-                >
-                  <span
-                    className="swatch-dot"
-                    style={{ background: t.bg, borderColor: t.border }}
-                  />
-                  <span>{t.label}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="custom-group">
-            <label>Border</label>
-            <div className="border-pills">
-              {['slim', 'classic', 'polaroid'].map((style) => (
-                <button
-                  key={style}
-                  type="button"
-                  className={`btn ${borderStyle === style ? 'btn-primary' : 'btn-secondary'}`}
-                  onClick={() => setBorderStyle(style)}
-                >
-                  {style.charAt(0).toUpperCase() + style.slice(1)}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="custom-group">
-            <label htmlFor="strip-caption">Caption</label>
-            <input
-              id="strip-caption"
-              type="text"
-              maxLength={32}
-              value={caption}
-              onChange={(e) => setCaption(e.target.value)}
-              placeholder="Bunny Booth"
-              className="text-input"
-            />
-          </div>
-
-          <div className="toggle-row">
-            <label className="checkbox-row">
-              <input
-                type="checkbox"
-                checked={showNames}
-                onChange={(e) => setShowNames(e.target.checked)}
-              />
-              <span>Show Names</span>
-            </label>
-
-            <label className="checkbox-row">
-              <input
-                type="checkbox"
-                checked={showDate}
-                onChange={(e) => setShowDate(e.target.checked)}
-              />
-              <span>Date</span>
-            </label>
           </div>
         </div>
-      </div>
+      )}
     </section>
   );
 }

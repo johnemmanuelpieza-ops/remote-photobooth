@@ -103,6 +103,17 @@ function formatChatTime(ts) {
   return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
+function loadSavedCustomStickers() {
+  try {
+    const raw = localStorage.getItem('bunny_custom_stickers');
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.slice(0, 16) : [];
+  } catch {
+    return [];
+  }
+}
+
 export default function App() {
   const initialRoom = useMemo(() => getRoomFromUrl(), []);
   const [activeTab, setActiveTab] = useState(() => (initialRoom ? 'room' : 'home'));
@@ -135,6 +146,7 @@ export default function App() {
   const [activeFilterId, setActiveFilterId] = useState('none');
   const [stripFilter, setStripFilter] = useState('per-shot');
   const [placedStickers, setPlacedStickers] = useState([]);
+  const [customStickers, setCustomStickers] = useState(() => loadSavedCustomStickers());
   const [peerStripCursor, setPeerStripCursor] = useState(null);
 
   // Chat state
@@ -216,6 +228,14 @@ export default function App() {
     nicknameRef.current = nickname;
     localStorage.setItem('booth_nick', nickname);
   }, [nickname]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('bunny_custom_stickers', JSON.stringify(customStickers.slice(0, 16)));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [customStickers]);
 
   useEffect(() => {
     if (messages.length > prevMsgCountRef.current && chatMessagesRef.current) {
@@ -577,6 +597,7 @@ export default function App() {
           activeFilter: joinedFilter,
           stripFilter: joinedStripFilter,
           stickers: joinedStickers,
+          customStickers: joinedCustomStickers,
         }) => {
           setPeerCount(count);
           if (peerNickname) setRemoteNickname(peerNickname);
@@ -585,6 +606,15 @@ export default function App() {
           if (joinedFilter) setActiveFilterId(joinedFilter);
           if (joinedStripFilter) setStripFilter(joinedStripFilter);
           if (Array.isArray(joinedStickers)) setPlacedStickers(joinedStickers);
+          if (Array.isArray(joinedCustomStickers) && joinedCustomStickers.length > 0) {
+            setCustomStickers((prev) => {
+              const map = new Map(prev.map((c) => [c.id, c]));
+              joinedCustomStickers.forEach((c) => {
+                if (c?.id) map.set(c.id, c);
+              });
+              return Array.from(map.values()).slice(-16);
+            });
+          }
         }
       );
 
@@ -776,6 +806,21 @@ export default function App() {
 
       socket.on('stickers-cleared', () => {
         setPlacedStickers([]);
+      });
+
+      socket.on('custom-sticker-added', ({ customSticker }) => {
+        if (!customSticker?.id) return;
+        setCustomStickers((prev) => {
+          const exists = prev.some((c) => c.id === customSticker.id);
+          return exists
+            ? prev.map((c) => (c.id === customSticker.id ? customSticker : c))
+            : [...prev, customSticker].slice(-16);
+        });
+      });
+
+      socket.on('custom-sticker-deleted', ({ id }) => {
+        if (!id) return;
+        setCustomStickers((prev) => prev.filter((c) => c.id !== id));
       });
 
       socket.on('peer-strip-cursor', ({ x, y, active, name }) => {
@@ -1025,7 +1070,33 @@ export default function App() {
   const handleStickerAdd = (sticker) => {
     setPlacedStickers((prev) => [...prev, sticker]);
     if (socketRef.current && socketConnected) {
+      if (sticker.stickerId?.startsWith('custom-')) {
+        const matched = customStickers.find((c) => c.id === sticker.stickerId);
+        if (matched) {
+          socketRef.current.emit('custom-sticker-add', { roomId, customSticker: matched });
+        }
+      }
       socketRef.current.emit('sticker-add', { roomId, sticker });
+    }
+  };
+
+  const handleCustomStickerAdd = (customSticker) => {
+    if (!customSticker?.id) return;
+    setCustomStickers((prev) => {
+      const exists = prev.some((c) => c.id === customSticker.id);
+      return exists
+        ? prev.map((c) => (c.id === customSticker.id ? customSticker : c))
+        : [...prev, customSticker].slice(-16);
+    });
+    if (socketRef.current && socketConnected) {
+      socketRef.current.emit('custom-sticker-add', { roomId, customSticker });
+    }
+  };
+
+  const handleCustomStickerDelete = (id) => {
+    setCustomStickers((prev) => prev.filter((c) => c.id !== id));
+    if (socketRef.current && socketConnected) {
+      socketRef.current.emit('custom-sticker-delete', { roomId, id });
     }
   };
 
@@ -2054,6 +2125,9 @@ export default function App() {
                     onStickerUpdate={handleStickerUpdate}
                     onStickerDelete={handleStickerDelete}
                     onStickersClear={handleStickersClear}
+                    customStickers={customStickers}
+                    onCustomStickerAdd={handleCustomStickerAdd}
+                    onCustomStickerDelete={handleCustomStickerDelete}
                     peerCursor={peerStripCursor}
                     onCursorMove={handleStripCursorMove}
                   />

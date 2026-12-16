@@ -51,6 +51,22 @@ function sanitizeSticker(raw) {
   };
 }
 
+function sanitizeCustomSticker(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const id = typeof raw.id === 'string' ? raw.id.trim().slice(0, 48) : '';
+  const name = typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim().slice(0, 24) : 'Custom';
+  const dataUrl = typeof raw.dataUrl === 'string' ? raw.dataUrl : '';
+  if (!id || !dataUrl.startsWith('data:image/') || dataUrl.length > 420_000) return null;
+  const clampDim = (n) => (Number.isFinite(Number(n)) ? Math.min(600, Math.max(24, Math.round(Number(n)))) : 200);
+  return {
+    id,
+    name,
+    dataUrl,
+    width: clampDim(raw.width),
+    height: clampDim(raw.height),
+  };
+}
+
 io.on('connection', (socket) => {
   console.log(`Socket connected: ${socket.id}`);
 
@@ -95,6 +111,7 @@ io.on('connection', (socket) => {
         activeFilter: 'none',
         stripFilter: 'per-shot',
         stickers: [],
+        customStickers: [],
       };
       roomStates.set(roomId, state);
     }
@@ -114,6 +131,7 @@ io.on('connection', (socket) => {
       activeFilter: state.activeFilter || 'none',
       stripFilter: state.stripFilter || 'per-shot',
       stickers: state.stickers || [],
+      customStickers: state.customStickers || [],
     });
 
     // Notify existing peer in the room that someone joined
@@ -292,6 +310,36 @@ io.on('connection', (socket) => {
     if (!state) return;
     state.stickers = [];
     socket.to(targetRoom).emit('stickers-cleared', { by: socket.id });
+  });
+
+  socket.on('custom-sticker-add', ({ roomId, customSticker } = {}) => {
+    const targetRoom = roomId || socket.data.roomId;
+    const state = roomStates.get(targetRoom);
+    const safe = sanitizeCustomSticker(customSticker);
+    if (!state || !safe) return;
+    if (!Array.isArray(state.customStickers)) state.customStickers = [];
+    const existingIdx = state.customStickers.findIndex((c) => c.id === safe.id);
+    if (existingIdx >= 0) {
+      state.customStickers[existingIdx] = safe;
+    } else {
+      if (state.customStickers.length >= 24) {
+        state.customStickers.shift();
+      }
+      state.customStickers.push(safe);
+    }
+    socket.to(targetRoom).emit('custom-sticker-added', {
+      customSticker: safe,
+      by: socket.id,
+    });
+  });
+
+  socket.on('custom-sticker-delete', ({ roomId, id } = {}) => {
+    const targetRoom = roomId || socket.data.roomId;
+    const state = roomStates.get(targetRoom);
+    const cleanId = typeof id === 'string' ? id.trim().slice(0, 48) : '';
+    if (!state || !cleanId || !Array.isArray(state.customStickers)) return;
+    state.customStickers = state.customStickers.filter((c) => c.id !== cleanId);
+    socket.to(targetRoom).emit('custom-sticker-deleted', { id: cleanId, by: socket.id });
   });
 
   socket.on('strip-cursor', ({ roomId, x, y, active } = {}) => {
