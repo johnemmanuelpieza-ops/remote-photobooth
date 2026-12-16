@@ -1,5 +1,12 @@
-import { useEffect, useState } from 'react';
-import { Download } from './icons.jsx';
+import { useEffect, useRef, useState } from 'react';
+import { Copy, Download, RotateCw, Sparkles, Sticker, Trash2, X } from './icons.jsx';
+import { PHOTO_FILTERS, drawFilteredImage } from './filters.js';
+import {
+  STICKER_ASSETS,
+  STICKER_CATEGORIES,
+  getStickerById,
+  stickerToDataUri,
+} from './stickers.js';
 
 const STRIP_THEMES = [
   { id: 'blush', label: 'Blush', bg: '#ffd9ea', text: '#6b1d45', border: '#f48fb1', flowers: true },
@@ -94,7 +101,15 @@ export default function PhotoStrip({ frames, localName = 'You', remoteName = 'Fr
   const [caption, setCaption] = useState('Bunny Booth');
   const [showDate, setShowDate] = useState(true);
   const [showNames, setShowNames] = useState(true);
+  const [stripFilter, setStripFilter] = useState('per-shot');
+  const [stickerCategory, setStickerCategory] = useState('hats');
+  const [placedStickers, setPlacedStickers] = useState([]);
+  const [selectedStickerUid, setSelectedStickerUid] = useState(null);
+  const [stripSize, setStripSize] = useState({ width: 720, height: 1100 });
   const [stripUrl, setStripUrl] = useState('');
+
+  const stageRef = useRef(null);
+  const dragRef = useRef(null);
 
   useEffect(() => {
     if (!frames || frames.length === 0) {
@@ -107,8 +122,14 @@ export default function PhotoStrip({ frames, localName = 'You', remoteName = 'Fr
     async function renderStrip() {
       const theme = STRIP_THEMES.find((t) => t.id === themeId) || STRIP_THEMES[0];
       const spacing = BORDER_STYLES[borderStyle] || BORDER_STYLES.classic;
+      const normalizedFrames = frames
+        .filter(Boolean)
+        .map((f) =>
+          typeof f === 'string' ? { src: f, filterId: 'none' } : { src: f.src, filterId: f.filterId || 'none' }
+        );
+      if (normalizedFrames.length === 0) return;
 
-      const images = await Promise.all(frames.map(loadImage));
+      const images = await Promise.all(normalizedFrames.map((f) => loadImage(f.src)));
       if (cancelled) return;
 
       const stripWidth = 720;
@@ -137,13 +158,16 @@ export default function PhotoStrip({ frames, localName = 'You', remoteName = 'Fr
       ctx.lineWidth = 6;
       ctx.strokeRect(3, 3, stripWidth - 6, stripHeight - 6);
 
-      // Draw shots with softly rounded clipping
+      // Draw shots with softly rounded clipping + selected filter
       images.forEach((img, index) => {
         const y = spacing.padTop + index * (photoHeight + spacing.gap);
+        const effectiveFilterId =
+          stripFilter === 'per-shot' ? normalizedFrames[index].filterId : stripFilter;
+
         ctx.save();
         drawRoundedRectPath(ctx, spacing.padX, y, photoWidth, photoHeight, 16);
         ctx.clip();
-        ctx.drawImage(img, spacing.padX, y, photoWidth, photoHeight);
+        drawFilteredImage(ctx, img, spacing.padX, y, photoWidth, photoHeight, effectiveFilterId);
         ctx.restore();
 
         drawRoundedRectPath(ctx, spacing.padX, y, photoWidth, photoHeight, 16);
@@ -192,6 +216,7 @@ export default function PhotoStrip({ frames, localName = 'You', remoteName = 'Fr
       }
 
       if (!cancelled) {
+        setStripSize({ width: stripWidth, height: stripHeight });
         setStripUrl(canvas.toDataURL('image/png'));
       }
     }
@@ -200,17 +225,133 @@ export default function PhotoStrip({ frames, localName = 'You', remoteName = 'Fr
     return () => {
       cancelled = true;
     };
-  }, [frames, themeId, borderStyle, caption, showDate, showNames, localName, remoteName]);
+  }, [frames, themeId, borderStyle, caption, showDate, showNames, localName, remoteName, stripFilter]);
 
-  const handleDownload = () => {
+  const handleAddSticker = (stickerId) => {
+    const uid = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const offset = ((placedStickers.length % 5) - 2) * 0.04;
+    const x = Math.min(0.85, Math.max(0.15, 0.5 + offset));
+    const y = Math.min(0.85, Math.max(0.15, 0.28 + ((placedStickers.length % 4) * 0.14)));
+
+    setPlacedStickers((prev) => [
+      ...prev,
+      { uid, stickerId, x, y, scale: 1, rotation: 0 },
+    ]);
+    setSelectedStickerUid(uid);
+  };
+
+  const handleStickerPointerDown = (e, uid) => {
+    e.stopPropagation();
+    e.preventDefault();
+    setSelectedStickerUid(uid);
+    const stageEl = stageRef.current;
+    const targetSticker = placedStickers.find((s) => s.uid === uid);
+    if (!stageEl || !targetSticker) return;
+
+    const rect = stageEl.getBoundingClientRect();
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    dragRef.current = {
+      uid,
+      startX: e.clientX,
+      startY: e.clientY,
+      origX: targetSticker.x,
+      origY: targetSticker.y,
+      rectW: rect.width || 1,
+      rectH: rect.height || 1,
+    };
+  };
+
+  const handleStickerPointerMove = (e, uid) => {
+    const drag = dragRef.current;
+    if (!drag || drag.uid !== uid) return;
+    const dx = (e.clientX - drag.startX) / drag.rectW;
+    const dy = (e.clientY - drag.startY) / drag.rectH;
+    const nextX = Math.min(0.96, Math.max(0.04, drag.origX + dx));
+    const nextY = Math.min(0.97, Math.max(0.03, drag.origY + dy));
+
+    setPlacedStickers((prev) =>
+      prev.map((s) => (s.uid === uid ? { ...s, x: nextX, y: nextY } : s))
+    );
+  };
+
+  const handleStickerPointerUp = (e, uid) => {
+    if (dragRef.current?.uid === uid) {
+      dragRef.current = null;
+    }
+  };
+
+  const updateSelectedSticker = (patch) => {
+    if (!selectedStickerUid) return;
+    setPlacedStickers((prev) =>
+      prev.map((s) => (s.uid === selectedStickerUid ? { ...s, ...patch } : s))
+    );
+  };
+
+  const duplicateSelectedSticker = () => {
+    const target = placedStickers.find((s) => s.uid === selectedStickerUid);
+    if (!target) return;
+    const uid = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    setPlacedStickers((prev) => [
+      ...prev,
+      {
+        ...target,
+        uid,
+        x: Math.min(0.92, target.x + 0.06),
+        y: Math.min(0.92, target.y + 0.05),
+      },
+    ]);
+    setSelectedStickerUid(uid);
+  };
+
+  const deleteSticker = (uid) => {
+    setPlacedStickers((prev) => prev.filter((s) => s.uid !== uid));
+    if (selectedStickerUid === uid) {
+      setSelectedStickerUid(null);
+    }
+  };
+
+  const clearAllStickers = () => {
+    setPlacedStickers([]);
+    setSelectedStickerUid(null);
+  };
+
+  const handleDownload = async () => {
     if (!stripUrl) return;
+    let outputUrl = stripUrl;
+
+    if (placedStickers.length > 0) {
+      const exportCanvas = document.createElement('canvas');
+      exportCanvas.width = stripSize.width;
+      exportCanvas.height = stripSize.height;
+      const ctx = exportCanvas.getContext('2d');
+
+      const baseImg = await loadImage(stripUrl);
+      ctx.drawImage(baseImg, 0, 0, stripSize.width, stripSize.height);
+
+      for (const s of placedStickers) {
+        const asset = getStickerById(s.stickerId);
+        const stickerImg = await loadImage(stickerToDataUri(asset.svg));
+        const drawW = stripSize.width * 0.22 * s.scale;
+        const drawH = drawW * (asset.height / asset.width);
+        ctx.save();
+        ctx.translate(s.x * stripSize.width, s.y * stripSize.height);
+        ctx.rotate((s.rotation * Math.PI) / 180);
+        ctx.drawImage(stickerImg, -drawW / 2, -drawH / 2, drawW, drawH);
+        ctx.restore();
+      }
+      outputUrl = exportCanvas.toDataURL('image/png');
+    }
+
     const link = document.createElement('a');
-    link.href = stripUrl;
+    link.href = outputUrl;
     link.download = `bunny-booth-${formatDateStamp()}.png`;
     link.click();
   };
 
   if (!frames || frames.length === 0) return null;
+
+  const selectedSticker = placedStickers.find((s) => s.uid === selectedStickerUid) || null;
+  const visibleStickers = STICKER_ASSETS.filter((s) => s.category === stickerCategory);
 
   return (
     <section className="strip-section">
@@ -225,15 +366,196 @@ export default function PhotoStrip({ frames, localName = 'You', remoteName = 'Fr
       <div className="strip-layout">
         <div className="strip-preview-wrap">
           {stripUrl && (
-            <img
-              src={stripUrl}
-              alt="Photo strip preview"
-              className="strip-preview-img"
-            />
+            <div
+              ref={stageRef}
+              className="strip-preview-stage"
+              onPointerDown={() => setSelectedStickerUid(null)}
+            >
+              <img
+                src={stripUrl}
+                alt="Photo strip preview"
+                className="strip-preview-img"
+                draggable={false}
+              />
+              {placedStickers.map((s) => {
+                const asset = getStickerById(s.stickerId);
+                const isSelected = s.uid === selectedStickerUid;
+                return (
+                  <div
+                    key={s.uid}
+                    className={`placed-sticker ${isSelected ? 'selected' : ''}`}
+                    style={{
+                      left: `${s.x * 100}%`,
+                      top: `${s.y * 100}%`,
+                      width: `${22 * s.scale}%`,
+                      transform: `translate(-50%, -50%) rotate(${s.rotation}deg)`,
+                    }}
+                    onPointerDown={(e) => handleStickerPointerDown(e, s.uid)}
+                    onPointerMove={(e) => handleStickerPointerMove(e, s.uid)}
+                    onPointerUp={(e) => handleStickerPointerUp(e, s.uid)}
+                  >
+                    <img
+                      src={stickerToDataUri(asset.svg)}
+                      alt={asset.name}
+                      draggable={false}
+                    />
+                    {isSelected && (
+                      <button
+                        type="button"
+                        className="sticker-delete-badge"
+                        onPointerDown={(e) => e.stopPropagation()}
+                        onClick={() => deleteSticker(s.uid)}
+                        aria-label="Remove sticker"
+                        title="Remove"
+                      >
+                        <X size={11} />
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {placedStickers.length > 0 && (
+            <p className="sticker-hint">Drag stickers anywhere on your strip!</p>
+          )}
+
+          {selectedSticker && (
+            <div className="sticker-inspector">
+              <label className="inspector-row">
+                <span>Size</span>
+                <input
+                  type="range"
+                  min="0.4"
+                  max="2.2"
+                  step="0.05"
+                  value={selectedSticker.scale}
+                  onChange={(e) =>
+                    updateSelectedSticker({ scale: parseFloat(e.target.value) })
+                  }
+                />
+              </label>
+              <label className="inspector-row">
+                <span>
+                  <RotateCw size={12} /> Angle
+                </span>
+                <input
+                  type="range"
+                  min="-180"
+                  max="180"
+                  step="1"
+                  value={selectedSticker.rotation}
+                  onChange={(e) =>
+                    updateSelectedSticker({ rotation: parseInt(e.target.value, 10) })
+                  }
+                />
+              </label>
+              <div className="inspector-actions">
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={duplicateSelectedSticker}
+                >
+                  <Copy size={13} />
+                  <span>Duplicate</span>
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => deleteSticker(selectedSticker.uid)}
+                >
+                  <Trash2 size={13} />
+                  <span>Remove</span>
+                </button>
+              </div>
+            </div>
           )}
         </div>
 
         <div className="strip-customizer">
+          <div className="custom-group">
+            <label>
+              <Sparkles size={13} /> Photo Filter
+            </label>
+            <div className="theme-swatches">
+              <button
+                type="button"
+                className={`swatch-btn ${stripFilter === 'per-shot' ? 'active' : ''}`}
+                onClick={() => setStripFilter('per-shot')}
+              >
+                <span
+                  className="swatch-dot"
+                  style={{
+                    background: 'conic-gradient(#ffb8d6, #ffe28a, #a5dec0, #ffb8d6)',
+                    borderColor: '#f48fb1',
+                  }}
+                />
+                <span>Per-Shot</span>
+              </button>
+              {PHOTO_FILTERS.map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  className={`swatch-btn ${stripFilter === f.id ? 'active' : ''}`}
+                  onClick={() => setStripFilter(f.id)}
+                >
+                  <span
+                    className="swatch-dot"
+                    style={{ background: f.swatch, borderColor: '#f48fb1' }}
+                  />
+                  <span>{f.label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="custom-group">
+            <div className="custom-group-header">
+              <label>
+                <Sticker size={13} /> Stickers
+              </label>
+              {placedStickers.length > 0 && (
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={clearAllStickers}
+                >
+                  <Trash2 size={12} />
+                  <span>Clear All</span>
+                </button>
+              )}
+            </div>
+
+            <div className="sticker-tabs">
+              {STICKER_CATEGORIES.map((cat) => (
+                <button
+                  key={cat.id}
+                  type="button"
+                  className={`btn btn-sm ${stickerCategory === cat.id ? 'btn-primary' : 'btn-secondary'}`}
+                  onClick={() => setStickerCategory(cat.id)}
+                >
+                  {cat.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="sticker-grid">
+              {visibleStickers.map((asset) => (
+                <button
+                  key={asset.id}
+                  type="button"
+                  className="sticker-thumb-btn"
+                  onClick={() => handleAddSticker(asset.id)}
+                  title={`Add ${asset.name}`}
+                >
+                  <img src={stickerToDataUri(asset.svg)} alt={asset.name} />
+                  <span>{asset.name}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
           <div className="custom-group">
             <label>Theme</label>
             <div className="theme-swatches">

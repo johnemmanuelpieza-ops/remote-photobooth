@@ -271,3 +271,62 @@ export function ArrowLeftRight(props) {
     </Svg>
   );
 }
+
+export function Smile(props) {
+  return (
+    <Svg {...props}>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M8.5 14.5c1 1.5 2.2 2.2 3.5 2.2s2.5-.7 3.5-2.2" />
+      <circle cx="9" cy="10" r="0.6" fill="currentColor" />
+      <circle cx="15" cy="10" r="0.6" fill="currentColor" />
+    </Svg>
+  );
+}
+
+export function Reply(props) {
+  return (
+    <Svg {...props}>
+      <polyline points="9 17 4 12 9 7" />
+      <path d="M20 18v-2a4 4 0 0 0-4-4H4" />
+    </Svg>
+  );
+}
+
+export function X(props) {
+  return (
+    <Svg {...props}>
+      <line x1="18" y1="6" x2="6" y2="18" />
+      <line x1="6" y1="6" x2="18" y2="18" />
+    </Svg>
+  );
+}
+
+export function Sparkles(props) {
+  return (
+    <Svg {...props}>
+      <path d="M12 3l1.8 4.8L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7-4.7-1.8 4.7-1.7L12 3z" />
+      <path d="M19 15l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7.7-1.8z" />
+    </Svg>
+  );
+}
+
+export function Sticker(props) {
+  return (
+    <Svg {...props}>
+      <path d="M15.5 3H6a3 3 0 0 0-3 3v12a3 3 0 0 0 3 3h8.5L21 14.5V8.5A5.5 5.5 0 0 0 15.5 3z" />
+      <path d="M14.5 21v-4.5a2 2 0 0 1 2-2H21" />
+      <path d="M9.5 13.5c.8 1 1.6 1.4 2.5 1.4s1.7-.4 2.5-1.4" />
+      <circle cx="9.5" cy="10" r="0.5" fill="currentColor" />
+      <circle cx="14.5" cy="10" r="0.5" fill="currentColor" />
+    </Svg>
+  );
+}
+
+export function RotateCw(props) {
+  return (
+    <Svg {...props}>
+      <polyline points="23 4 23 10 17 10" />
+      <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
+    </Svg>
+  );
+}

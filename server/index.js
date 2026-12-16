@@ -74,6 +74,7 @@ io.on('connection', (socket) => {
         ownerId: numClients === 0 ? socket.id : existingOwnerId || socket.id,
         swapped: false,
         pendingSwapFrom: null,
+        reactions: new Map(),
       };
       roomStates.set(roomId, state);
     }
@@ -163,15 +164,79 @@ io.on('connection', (socket) => {
   });
 
   // Live text chat for the message corner
-  socket.on('chat-message', ({ roomId, text }) => {
+  socket.on('chat-message', ({ roomId, text, replyTo } = {}) => {
+    const targetRoom = roomId || socket.data.roomId;
     const trimmed = typeof text === 'string' ? text.trim().slice(0, 500) : '';
-    if (!trimmed) return;
-    io.to(roomId).emit('chat-message', {
+    if (!targetRoom || !trimmed) return;
+
+    let safeReplyTo = null;
+    if (replyTo && typeof replyTo === 'object' && typeof replyTo.id === 'string') {
+      safeReplyTo = {
+        id: replyTo.id.slice(0, 64),
+        senderName:
+          typeof replyTo.senderName === 'string' && replyTo.senderName.trim()
+            ? replyTo.senderName.trim().slice(0, 24)
+            : 'Friend',
+        text: typeof replyTo.text === 'string' ? replyTo.text.trim().slice(0, 120) : '',
+      };
+    }
+
+    io.to(targetRoom).emit('chat-message', {
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       senderId: socket.id,
       senderName: socket.data.nickname || 'Player',
       text: trimmed,
+      replyTo: safeReplyTo,
+      reactions: {},
       timestamp: Date.now(),
+    });
+  });
+
+  socket.on('toggle-reaction', ({ roomId, messageId, emoji } = {}) => {
+    const targetRoom = roomId || socket.data.roomId;
+    const cleanMsgId = typeof messageId === 'string' ? messageId.trim() : '';
+    const cleanEmoji = typeof emoji === 'string' ? emoji.trim() : '';
+    if (!targetRoom || !cleanMsgId || !cleanEmoji || cleanEmoji.length > 12) return;
+
+    const state = roomStates.get(targetRoom);
+    if (!state) return;
+    if (!state.reactions) state.reactions = new Map();
+
+    let msgMap = state.reactions.get(cleanMsgId);
+    if (!msgMap) {
+      msgMap = new Map();
+      state.reactions.set(cleanMsgId, msgMap);
+      if (state.reactions.size > 250) {
+        const oldestKey = state.reactions.keys().next().value;
+        state.reactions.delete(oldestKey);
+      }
+    }
+
+    let userSet = msgMap.get(cleanEmoji);
+    if (!userSet) {
+      userSet = new Set();
+      msgMap.set(cleanEmoji, userSet);
+    }
+
+    if (userSet.has(socket.id)) {
+      userSet.delete(socket.id);
+      if (userSet.size === 0) {
+        msgMap.delete(cleanEmoji);
+      }
+    } else {
+      userSet.add(socket.id);
+    }
+
+    const reactions = {};
+    for (const [em, set] of msgMap.entries()) {
+      if (set.size > 0) {
+        reactions[em] = Array.from(set);
+      }
+    }
+
+    io.to(targetRoom).emit('message-reaction-updated', {
+      messageId: cleanMsgId,
+      reactions,
     });
   });
 

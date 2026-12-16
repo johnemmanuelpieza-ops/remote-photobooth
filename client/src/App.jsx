@@ -16,8 +16,11 @@ import {
   MicOff,
   MonitorOff,
   MonitorUp,
+  Reply,
   RotateCcw,
   Send,
+  Smile,
+  Sparkles,
   Trash2,
   User,
   Users,
@@ -25,8 +28,10 @@ import {
   VideoOff,
   Volume2,
   VolumeX,
+  X,
 } from './icons.jsx';
 import PhotoStrip from './PhotoStrip.jsx';
+import { PHOTO_FILTERS, getFilterById } from './filters.js';
 import {
   BunnyWaitingArt,
   DaisyFlower,
@@ -48,6 +53,9 @@ const RTC_CONFIG = {
     { urls: 'stun:stun1.l.google.com:19302' },
   ],
 };
+
+const QUICK_EMOJIS = ['💕', '🐰', '🌸', '✨', '😂', '🥺', '😍', '💖', '🫶', '🎀', '🍓', '☁️', '👍', '🔥', '😭', '🥰'];
+const REACTION_EMOJIS = ['❤️', '😂', '🌸', '🐰', '🥺', '✨', '👍'];
 
 function generateRoomId() {
   return Math.random().toString(36).substring(2, 8).toUpperCase();
@@ -116,7 +124,7 @@ export default function App() {
   const [camEnabled, setCamEnabled] = useState(true);
   const [hasRemoteStream, setHasRemoteStream] = useState(false);
 
-  // Shot-by-shot state
+  // Shot-by-shot & per-shot filter state
   const [shotCount, setShotCount] = useState(4);
   const [capturedShots, setCapturedShots] = useState([null, null, null, null]);
   const [activeSlot, setActiveSlot] = useState(null);
@@ -124,10 +132,14 @@ export default function App() {
   const [isCapturing, setIsCapturing] = useState(false);
   const [countdown, setCountdown] = useState(null);
   const [flashActive, setFlashActive] = useState(false);
+  const [activeFilterId, setActiveFilterId] = useState('none');
 
   // Chat state
   const [messages, setMessages] = useState([]);
   const [chatInput, setChatInput] = useState('');
+  const [showEmojiPicker, setShowEmojiPicker] = useState(false);
+  const [replyingTo, setReplyingTo] = useState(null);
+  const [activeReactionMsgId, setActiveReactionMsgId] = useState(null);
 
   // Owner-left / invited-right & two-party swap state
   const [isOwner, setIsOwner] = useState(true);
@@ -159,12 +171,19 @@ export default function App() {
   const nicknameRef = useRef(nickname);
   const captureRunIdRef = useRef(0);
   const chatEndRef = useRef(null);
+  const chatInputRef = useRef(null);
   const isLocalOnLeftRef = useRef(true);
+  const activeFilterRef = useRef(activeFilterId);
 
+  const activeFilter = useMemo(() => getFilterById(activeFilterId), [activeFilterId]);
   const displayLocalName = nickname.trim() || 'You';
   const isLocalOnLeft = isOwner ? !sidesSwapped : sidesSwapped;
   const leftName = isLocalOnLeft ? displayLocalName : remoteNickname;
   const rightName = isLocalOnLeft ? remoteNickname : displayLocalName;
+
+  useEffect(() => {
+    activeFilterRef.current = activeFilterId;
+  }, [activeFilterId]);
 
   useEffect(() => {
     isLocalOnLeftRef.current = isLocalOnLeft;
@@ -458,12 +477,13 @@ export default function App() {
       playTone(1046, 160, 'triangle', 0.12);
 
       const frameUrl = captureSingleFrame();
+      const chosenFilterId = activeFilterRef.current;
       setCapturedShots((prev) => {
         const next = Array(count).fill(null);
         for (let i = 0; i < Math.min(prev.length, count); i += 1) {
           next[i] = prev[i];
         }
-        next[slotIndex] = frameUrl;
+        next[slotIndex] = { src: frameUrl, filterId: chosenFilterId };
         return next;
       });
       setLastCapturedSlot(slotIndex);
@@ -695,8 +715,16 @@ export default function App() {
             ...msg,
             system: Boolean(msg.system),
             isMine: msg.senderId === socket.id,
+            replyTo: msg.replyTo || null,
+            reactions: msg.reactions || {},
           },
         ]);
+      });
+
+      socket.on('message-reaction-updated', ({ messageId, reactions }) => {
+        setMessages((prev) =>
+          prev.map((m) => (m.id === messageId ? { ...m, reactions: reactions || {} } : m))
+        );
       });
 
       socket.on('peer-left', () => {
@@ -762,7 +790,11 @@ export default function App() {
     setCapturedShots([null, null, null, null]);
     setLastCapturedSlot(null);
     setActiveSlot(null);
+    setActiveFilterId('none');
     setMessages([]);
+    setShowEmojiPicker(false);
+    setReplyingTo(null);
+    setActiveReactionMsgId(null);
     setSwapRequest(null);
     setSidesSwapped(false);
     setRoomError('');
@@ -790,10 +822,14 @@ export default function App() {
     setCapturedShots([null, null, null, null]);
     setLastCapturedSlot(null);
     setActiveSlot(null);
+    setActiveFilterId('none');
     setIsCapturing(false);
     setCountdown(null);
     setPeerCount(0);
     setMessages([]);
+    setShowEmojiPicker(false);
+    setReplyingTo(null);
+    setActiveReactionMsgId(null);
     setSwapRequest(null);
     setSidesSwapped(false);
     setRoomError('');
@@ -848,12 +884,27 @@ export default function App() {
     }
   };
 
+  const handleShotFilterChange = (slotIndex, nextFilterId) => {
+    playCutePop();
+    setCapturedShots((prev) =>
+      prev.map((shot, idx) => {
+        if (idx !== slotIndex || !shot) return shot;
+        const src = typeof shot === 'string' ? shot : shot.src;
+        return { src, filterId: nextFilterId };
+      })
+    );
+  };
+
   const handleSendMessage = (e) => {
     e.preventDefault();
     const trimmed = chatInput.trim();
     if (!trimmed) return;
     if (socketRef.current && socketConnected) {
-      socketRef.current.emit('chat-message', { roomId, text: trimmed });
+      socketRef.current.emit('chat-message', {
+        roomId,
+        text: trimmed,
+        replyTo: replyingTo,
+      });
     } else {
       setMessages((prev) => [
         ...prev,
@@ -861,12 +912,49 @@ export default function App() {
           id: String(Date.now()),
           senderName: nickname || 'You',
           text: trimmed,
+          replyTo: replyingTo,
+          reactions: {},
           isMine: true,
           timestamp: Date.now(),
         },
       ]);
     }
     setChatInput('');
+    setReplyingTo(null);
+    setShowEmojiPicker(false);
+  };
+
+  const handleInsertEmoji = (emoji) => {
+    playCutePop();
+    setChatInput((prev) => (prev + emoji).slice(0, 500));
+    chatInputRef.current?.focus();
+  };
+
+  const handleToggleReaction = (messageId, emoji) => {
+    playCutePop();
+    setActiveReactionMsgId(null);
+    if (socketRef.current && socketConnected) {
+      socketRef.current.emit('toggle-reaction', { roomId, messageId, emoji });
+    } else {
+      setMessages((prev) =>
+        prev.map((m) => {
+          if (m.id !== messageId) return m;
+          const prevReactions = m.reactions || {};
+          const existing = prevReactions[emoji] || [];
+          const hasMine = existing.includes('local');
+          const nextUsers = hasMine
+            ? existing.filter((u) => u !== 'local')
+            : [...existing, 'local'];
+          const nextReactions = { ...prevReactions };
+          if (nextUsers.length === 0) {
+            delete nextReactions[emoji];
+          } else {
+            nextReactions[emoji] = nextUsers;
+          }
+          return { ...m, reactions: nextReactions };
+        })
+      );
+    }
   };
 
   const handleRequestSwap = () => {
@@ -1328,7 +1416,16 @@ export default function App() {
                             playsInline
                             muted
                             className={mirrored ? 'video-mirrored' : ''}
+                            style={{
+                              filter: activeFilter.css !== 'none' ? activeFilter.css : undefined,
+                            }}
                           />
+                          {activeFilter.tint && (
+                            <div
+                              className="video-filter-tint"
+                              style={{ background: activeFilter.tint }}
+                            />
+                          )}
                           <span className="video-label">{displayLocalName}</span>
                         </div>
 
@@ -1338,7 +1435,16 @@ export default function App() {
                             autoPlay
                             playsInline
                             className="video-mirrored"
+                            style={{
+                              filter: activeFilter.css !== 'none' ? activeFilter.css : undefined,
+                            }}
                           />
+                          {activeFilter.tint && (
+                            <div
+                              className="video-filter-tint"
+                              style={{ background: activeFilter.tint }}
+                            />
+                          )}
                           {!hasRemoteStream && (
                             <div className="video-waiting">
                               <BunnyWaitingArt />
@@ -1459,6 +1565,30 @@ export default function App() {
                         <ArrowLeftRight size={16} />
                       </button>
                     </div>
+
+                    <div className="shot-filter-bar" aria-label="Per-shot filter">
+                      <span className="filter-bar-label">
+                        <Sparkles size={13} />
+                        <span>Filter</span>
+                      </span>
+                      {PHOTO_FILTERS.map((f) => (
+                        <button
+                          key={f.id}
+                          type="button"
+                          className={`filter-pill ${activeFilterId === f.id ? 'active' : ''}`}
+                          onClick={() => {
+                            playCutePop();
+                            setActiveFilterId(f.id);
+                          }}
+                        >
+                          <span
+                            className="filter-swatch-dot"
+                            style={{ background: f.swatch }}
+                          />
+                          <span>{f.label}</span>
+                        </button>
+                      ))}
+                    </div>
                   </div>
 
                   <aside className="chat-panel">
@@ -1515,50 +1645,172 @@ export default function App() {
                       {messages.length === 0 ? (
                         <p className="chat-empty">Say hi to your friend!</p>
                       ) : (
-                        messages.map((msg) =>
-                          msg.system ? (
-                            <div key={msg.id} className="chat-system-pill">
-                              {msg.text}
-                            </div>
-                          ) : (
+                        messages.map((msg) => {
+                          if (msg.system) {
+                            return (
+                              <div key={msg.id} className="chat-system-pill">
+                                {msg.text}
+                              </div>
+                            );
+                          }
+                          const msgSender = msg.isMine
+                            ? displayLocalName
+                            : msg.senderName || remoteNickname;
+                          const reactionEntries = Object.entries(msg.reactions || {}).filter(
+                            ([, users]) => Array.isArray(users) && users.length > 0
+                          );
+                          const mySocketId = socketRef.current?.id || 'local';
+
+                          return (
                             <div
                               key={msg.id}
-                              className={`chat-bubble ${msg.isMine ? 'mine' : 'theirs'}`}
+                              className={`chat-msg-row ${msg.isMine ? 'mine' : 'theirs'}`}
                             >
-                              <div className="chat-meta">
-                                <strong>
-                                  {msg.isMine
-                                    ? displayLocalName
-                                    : msg.senderName || remoteNickname}
-                                </strong>
-                                <span>{formatChatTime(msg.timestamp)}</span>
+                              <div className={`chat-bubble ${msg.isMine ? 'mine' : 'theirs'}`}>
+                                {msg.replyTo && (
+                                  <div className="chat-reply-quote">
+                                    <strong>{msg.replyTo.senderName}</strong>
+                                    <span>{msg.replyTo.text}</span>
+                                  </div>
+                                )}
+                                <div className="chat-meta">
+                                  <strong>{msgSender}</strong>
+                                  <span>{formatChatTime(msg.timestamp)}</span>
+                                </div>
+                                <p>{msg.text}</p>
+                                <div className="chat-msg-actions">
+                                  <button
+                                    type="button"
+                                    className="chat-action-btn"
+                                    onClick={() => {
+                                      setReplyingTo({
+                                        id: msg.id,
+                                        senderName: msgSender,
+                                        text: msg.text.slice(0, 120),
+                                      });
+                                      chatInputRef.current?.focus();
+                                    }}
+                                    aria-label="Reply to message"
+                                    title="Reply"
+                                  >
+                                    <Reply size={12} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="chat-action-btn"
+                                    onClick={() =>
+                                      setActiveReactionMsgId((prev) =>
+                                        prev === msg.id ? null : msg.id
+                                      )
+                                    }
+                                    aria-label="React to message"
+                                    title="React"
+                                  >
+                                    <Smile size={12} />
+                                  </button>
+                                </div>
                               </div>
-                              <p>{msg.text}</p>
+
+                              {activeReactionMsgId === msg.id && (
+                                <div className="reaction-picker">
+                                  {REACTION_EMOJIS.map((em) => (
+                                    <button
+                                      key={em}
+                                      type="button"
+                                      className="reaction-choice-btn"
+                                      onClick={() => handleToggleReaction(msg.id, em)}
+                                    >
+                                      {em}
+                                    </button>
+                                  ))}
+                                </div>
+                              )}
+
+                              {reactionEntries.length > 0 && (
+                                <div className="chat-reactions">
+                                  {reactionEntries.map(([em, users]) => (
+                                    <button
+                                      key={em}
+                                      type="button"
+                                      className={`reaction-pill ${
+                                        users.includes(mySocketId) ? 'reacted' : ''
+                                      }`}
+                                      onClick={() => handleToggleReaction(msg.id, em)}
+                                    >
+                                      <span>{em}</span>
+                                      <span>{users.length}</span>
+                                    </button>
+                                  ))}
+                                </div>
+                              )}
                             </div>
-                          )
-                        )
+                          );
+                        })
                       )}
                       <div ref={chatEndRef} />
                     </div>
 
-                    <form className="chat-form" onSubmit={handleSendMessage}>
-                      <input
-                        type="text"
-                        value={chatInput}
-                        onChange={(e) => setChatInput(e.target.value)}
-                        placeholder="Write a note..."
-                        maxLength={500}
-                        className="text-input"
-                      />
-                      <button
-                        type="submit"
-                        className="btn btn-primary btn-sm"
-                        disabled={!chatInput.trim()}
-                        aria-label="Send"
-                      >
-                        <Send size={14} />
-                      </button>
-                    </form>
+                    <div className="chat-form-wrap">
+                      {replyingTo && (
+                        <div className="chat-reply-bar">
+                          <span className="chat-reply-bar-text">
+                            Replying to <strong>{replyingTo.senderName}</strong>: {replyingTo.text}
+                          </span>
+                          <button
+                            type="button"
+                            className="chat-reply-cancel"
+                            onClick={() => setReplyingTo(null)}
+                            aria-label="Cancel reply"
+                          >
+                            <X size={13} />
+                          </button>
+                        </div>
+                      )}
+
+                      {showEmojiPicker && (
+                        <div className="emoji-popover" role="dialog" aria-label="Quick emoji picker">
+                          {QUICK_EMOJIS.map((em) => (
+                            <button
+                              key={em}
+                              type="button"
+                              className="emoji-grid-btn"
+                              onClick={() => handleInsertEmoji(em)}
+                            >
+                              {em}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+
+                      <form className="chat-form" onSubmit={handleSendMessage}>
+                        <button
+                          type="button"
+                          className={`chat-emoji-btn ${showEmojiPicker ? 'active' : ''}`}
+                          onClick={() => setShowEmojiPicker((v) => !v)}
+                          aria-label="Quick emojis"
+                          title="Quick emojis"
+                        >
+                          <Smile size={16} />
+                        </button>
+                        <input
+                          ref={chatInputRef}
+                          type="text"
+                          value={chatInput}
+                          onChange={(e) => setChatInput(e.target.value)}
+                          placeholder="Write a note..."
+                          maxLength={500}
+                          className="text-input"
+                        />
+                        <button
+                          type="submit"
+                          className="btn btn-primary btn-sm"
+                          disabled={!chatInput.trim()}
+                          aria-label="Send"
+                        >
+                          <Send size={14} />
+                        </button>
+                      </form>
+                    </div>
                   </aside>
                 </div>
 
@@ -1569,36 +1821,70 @@ export default function App() {
                     </h3>
                   </div>
                   <div className="captured-grid">
-                    {capturedShots.map((src, idx) => (
-                      <div className="captured-card" key={idx}>
-                        {src ? (
-                          <>
-                            <img src={src} alt={`Shot ${idx + 1}`} />
-                            <span className="shot-badge">#{idx + 1}</span>
-                            <button
-                              className="slot-action-btn"
-                              onClick={() => handleSnapSlot(idx)}
-                              disabled={isCapturing || Boolean(mediaError)}
-                            >
-                              <RotateCcw size={13} />
-                              <span>Retake</span>
-                            </button>
-                          </>
-                        ) : (
-                          <div className="empty-shot-slot">
-                            <span>#{idx + 1}</span>
-                            <button
-                              className="btn btn-secondary btn-sm"
-                              onClick={() => handleSnapSlot(idx)}
-                              disabled={isCapturing || Boolean(mediaError)}
-                            >
-                              <Camera size={14} />
-                              <span>Snap</span>
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    ))}
+                    {capturedShots.map((shot, idx) => {
+                      const shotSrc = typeof shot === 'string' ? shot : shot?.src;
+                      const shotFilterId =
+                        typeof shot === 'object' && shot ? shot.filterId || 'none' : 'none';
+                      const shotFilter = getFilterById(shotFilterId);
+
+                      return (
+                        <div className="captured-card" key={idx}>
+                          {shotSrc ? (
+                            <>
+                              <div className="captured-img-wrap">
+                                <img
+                                  src={shotSrc}
+                                  alt={`Shot ${idx + 1}`}
+                                  style={{
+                                    filter:
+                                      shotFilter.css !== 'none' ? shotFilter.css : undefined,
+                                  }}
+                                />
+                                {shotFilter.tint && (
+                                  <div
+                                    className="video-filter-tint"
+                                    style={{ background: shotFilter.tint }}
+                                  />
+                                )}
+                              </div>
+                              <span className="shot-badge">#{idx + 1}</span>
+                              <select
+                                className="slot-filter-select"
+                                aria-label={`Shot ${idx + 1} filter`}
+                                value={shotFilterId}
+                                onChange={(e) => handleShotFilterChange(idx, e.target.value)}
+                              >
+                                {PHOTO_FILTERS.map((f) => (
+                                  <option key={f.id} value={f.id}>
+                                    {f.label}
+                                  </option>
+                                ))}
+                              </select>
+                              <button
+                                className="slot-action-btn"
+                                onClick={() => handleSnapSlot(idx)}
+                                disabled={isCapturing || Boolean(mediaError)}
+                              >
+                                <RotateCcw size={13} />
+                                <span>Retake</span>
+                              </button>
+                            </>
+                          ) : (
+                            <div className="empty-shot-slot">
+                              <span>#{idx + 1}</span>
+                              <button
+                                className="btn btn-secondary btn-sm"
+                                onClick={() => handleSnapSlot(idx)}
+                                disabled={isCapturing || Boolean(mediaError)}
+                              >
+                                <Camera size={14} />
+                                <span>Snap</span>
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
                 </section>
 
