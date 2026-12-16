@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
 import {
+  ArrowLeftRight,
   Camera,
   Check,
   Copy,
@@ -128,6 +129,11 @@ export default function App() {
   const [messages, setMessages] = useState([]);
   const [chatInput, setChatInput] = useState('');
 
+  // Owner-left / invited-right & two-party swap state
+  const [isOwner, setIsOwner] = useState(true);
+  const [sidesSwapped, setSidesSwapped] = useState(false);
+  const [swapRequest, setSwapRequest] = useState(null);
+
   // Discord-style screen share state
   const [isSharingScreen, setIsSharingScreen] = useState(false);
   const [remoteScreenActive, setRemoteScreenActive] = useState(false);
@@ -153,6 +159,16 @@ export default function App() {
   const nicknameRef = useRef(nickname);
   const captureRunIdRef = useRef(0);
   const chatEndRef = useRef(null);
+  const isLocalOnLeftRef = useRef(true);
+
+  const displayLocalName = nickname.trim() || 'You';
+  const isLocalOnLeft = isOwner ? !sidesSwapped : sidesSwapped;
+  const leftName = isLocalOnLeft ? displayLocalName : remoteNickname;
+  const rightName = isLocalOnLeft ? remoteNickname : displayLocalName;
+
+  useEffect(() => {
+    isLocalOnLeftRef.current = isLocalOnLeft;
+  }, [isLocalOnLeft]);
 
   useEffect(() => {
     peerCountRef.current = peerCount;
@@ -383,24 +399,27 @@ export default function App() {
 
     const localVideo = localVideoRef.current;
     const remoteVideo = remoteVideoRef.current;
+    const onLeft = isLocalOnLeftRef.current;
+    const localX = onLeft ? 0 : tileW + gap;
+    const remoteX = onLeft ? tileW + gap : 0;
 
     if (localVideo && localVideo.readyState >= 2) {
-      drawVideoCover(ctx, localVideo, 0, 0, tileW, tileH, mirroredRef.current);
+      drawVideoCover(ctx, localVideo, localX, 0, tileW, tileH, mirroredRef.current);
     }
 
     const drewRemote =
       remoteVideo &&
       remoteVideo.readyState >= 2 &&
-      drawVideoCover(ctx, remoteVideo, tileW + gap, 0, tileW, tileH, true);
+      drawVideoCover(ctx, remoteVideo, remoteX, 0, tileW, tileH, true);
 
     if (!drewRemote) {
       ctx.fillStyle = '#fff0f6';
-      ctx.fillRect(tileW + gap, 0, tileW, tileH);
+      ctx.fillRect(remoteX, 0, tileW, tileH);
       ctx.fillStyle = '#b83b72';
       ctx.font = '700 24px "Fredoka", system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('Waiting for friend...', tileW + gap + tileW / 2, tileH / 2);
+      ctx.fillText('Waiting for friend...', remoteX + tileW / 2, tileH / 2);
     }
 
     return canvas.toDataURL('image/png');
@@ -518,9 +537,35 @@ export default function App() {
         setSocketConnected(false);
       });
 
-      socket.on('room-joined', ({ peerCount: count, peerNickname }) => {
+      socket.on('room-joined', ({ peerCount: count, peerNickname, isOwner: joinedOwner, swapped }) => {
         setPeerCount(count);
         if (peerNickname) setRemoteNickname(peerNickname);
+        setIsOwner(Boolean(joinedOwner));
+        setSidesSwapped(Boolean(swapped));
+      });
+
+      socket.on('owner-updated', ({ isOwner: nextOwner, swapped }) => {
+        setIsOwner(Boolean(nextOwner));
+        setSidesSwapped(Boolean(swapped));
+      });
+
+      socket.on('swap-requested', ({ fromId, fromName }) => {
+        setSwapRequest({
+          fromId,
+          fromName: fromName || 'Friend',
+          isMine: fromId === socket.id,
+        });
+        playCutePop();
+      });
+
+      socket.on('sides-swapped', ({ swapped }) => {
+        setSidesSwapped(Boolean(swapped));
+        setSwapRequest(null);
+        playCuteChime();
+      });
+
+      socket.on('swap-cleared', () => {
+        setSwapRequest(null);
       });
 
       socket.on('peer-joined', async ({ nickname: peerName }) => {
@@ -648,6 +693,7 @@ export default function App() {
           ...prev,
           {
             ...msg,
+            system: Boolean(msg.system),
             isMine: msg.senderId === socket.id,
           },
         ]);
@@ -655,7 +701,8 @@ export default function App() {
 
       socket.on('peer-left', () => {
         setPeerCount(1);
-        setRemoteNickname('Player 2');
+        setRemoteNickname('Friend');
+        setSwapRequest(null);
         closePeerConnection();
         closeScreenPeerConnection();
       });
@@ -716,6 +763,8 @@ export default function App() {
     setLastCapturedSlot(null);
     setActiveSlot(null);
     setMessages([]);
+    setSwapRequest(null);
+    setSidesSwapped(false);
     setRoomError('');
     setRoomId(cleanId);
     setActiveTab('room');
@@ -745,6 +794,8 @@ export default function App() {
     setCountdown(null);
     setPeerCount(0);
     setMessages([]);
+    setSwapRequest(null);
+    setSidesSwapped(false);
     setRoomError('');
     setMediaError('');
     setScreenError('');
@@ -816,6 +867,39 @@ export default function App() {
       ]);
     }
     setChatInput('');
+  };
+
+  const handleRequestSwap = () => {
+    playCutePop();
+    if (socketRef.current && socketConnected) {
+      socketRef.current.emit('request-swap', { roomId });
+    } else {
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `${Date.now()}-sys`,
+          system: true,
+          text: 'Wait for your friend to join to swap sides!',
+          timestamp: Date.now(),
+        },
+      ]);
+    }
+  };
+
+  const handleRespondSwap = (accept) => {
+    playCutePop();
+    if (socketRef.current && socketConnected) {
+      socketRef.current.emit('respond-swap', { roomId, accept });
+    }
+  };
+
+  const handleCancelSwap = () => {
+    playCutePop();
+    if (socketRef.current && socketConnected) {
+      socketRef.current.emit('cancel-swap', { roomId });
+    } else {
+      setSwapRequest(null);
+    }
   };
 
   const toggleMic = () => {
@@ -916,8 +1000,6 @@ export default function App() {
     if (rtcState === 'connected') return <span className="cute-badge ok">2/2 Live</span>;
     return <span className="cute-badge warn">Connecting</span>;
   };
-
-  const displayLocalName = nickname.trim() || 'You';
 
   const switchTab = (tab) => {
     if (tab === activeTab) return;
@@ -1239,7 +1321,7 @@ export default function App() {
                       )}
 
                       <div className="booth-grid">
-                        <div className="video-tile">
+                        <div className="video-tile" style={{ order: isLocalOnLeft ? 1 : 2 }}>
                           <video
                             ref={localVideoRef}
                             autoPlay
@@ -1250,7 +1332,7 @@ export default function App() {
                           <span className="video-label">{displayLocalName}</span>
                         </div>
 
-                        <div className="video-tile">
+                        <div className="video-tile" style={{ order: isLocalOnLeft ? 2 : 1 }}>
                           <video
                             ref={remoteVideoRef}
                             autoPlay
@@ -1367,6 +1449,15 @@ export default function App() {
                       >
                         {isSharingScreen ? <MonitorOff size={16} /> : <MonitorUp size={16} />}
                       </button>
+
+                      <button
+                        className={`btn-icon-round ${swapRequest ? 'active' : ''}`}
+                        onClick={handleRequestSwap}
+                        title="Swap Camera Sides"
+                        aria-label="Swap Camera Sides"
+                      >
+                        <ArrowLeftRight size={16} />
+                      </button>
                     </div>
                   </div>
 
@@ -1377,26 +1468,75 @@ export default function App() {
                       <SakuraFlower size={16} className="chat-flower" petalColor="#ffb8d6" />
                     </div>
 
+                    {swapRequest && (
+                      <div className="swap-confirm-tab">
+                        {swapRequest.isMine ? (
+                          <>
+                            <span className="swap-confirm-text">
+                              Waiting for friend to agree...
+                            </span>
+                            <div className="swap-confirm-actions">
+                              <button
+                                type="button"
+                                className="btn btn-secondary btn-sm"
+                                onClick={handleCancelSwap}
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          </>
+                        ) : (
+                          <>
+                            <span className="swap-confirm-text">
+                              {swapRequest.fromName} wants to swap sides!
+                            </span>
+                            <div className="swap-confirm-actions">
+                              <button
+                                type="button"
+                                className="btn btn-primary btn-sm"
+                                onClick={() => handleRespondSwap(true)}
+                              >
+                                Agree
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-secondary btn-sm"
+                                onClick={() => handleRespondSwap(false)}
+                              >
+                                Decline
+                              </button>
+                            </div>
+                          </>
+                        )}
+                      </div>
+                    )}
+
                     <div className="chat-messages">
                       {messages.length === 0 ? (
                         <p className="chat-empty">Say hi to your friend!</p>
                       ) : (
-                        messages.map((msg) => (
-                          <div
-                            key={msg.id}
-                            className={`chat-bubble ${msg.isMine ? 'mine' : 'theirs'}`}
-                          >
-                            <div className="chat-meta">
-                              <strong>
-                                {msg.isMine
-                                  ? displayLocalName
-                                  : msg.senderName || remoteNickname}
-                              </strong>
-                              <span>{formatChatTime(msg.timestamp)}</span>
+                        messages.map((msg) =>
+                          msg.system ? (
+                            <div key={msg.id} className="chat-system-pill">
+                              {msg.text}
                             </div>
-                            <p>{msg.text}</p>
-                          </div>
-                        ))
+                          ) : (
+                            <div
+                              key={msg.id}
+                              className={`chat-bubble ${msg.isMine ? 'mine' : 'theirs'}`}
+                            >
+                              <div className="chat-meta">
+                                <strong>
+                                  {msg.isMine
+                                    ? displayLocalName
+                                    : msg.senderName || remoteNickname}
+                                </strong>
+                                <span>{formatChatTime(msg.timestamp)}</span>
+                              </div>
+                              <p>{msg.text}</p>
+                            </div>
+                          )
+                        )
                       )}
                       <div ref={chatEndRef} />
                     </div>
@@ -1465,8 +1605,8 @@ export default function App() {
                 {allShotsDone && !isCapturing && (
                   <PhotoStrip
                     frames={capturedShots}
-                    localName={displayLocalName}
-                    remoteName={remoteNickname}
+                    localName={leftName}
+                    remoteName={rightName}
                   />
                 )}
               </>

@@ -260,3 +260,14 @@ export function Maximize2(props) {
     </Svg>
   );
 }
+
+export function ArrowLeftRight(props) {
+  return (
+    <Svg {...props}>
+      <polyline points="17 2 21 6 17 10" />
+      <line x1="3" y1="6" x2="21" y2="6" />
+      <polyline points="7 14 3 18 7 22" />
+      <line x1="21" y1="18" x2="3" y2="18" />
+    </Svg>
+  );
+}

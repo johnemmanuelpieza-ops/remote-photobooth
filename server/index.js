@@ -32,6 +32,8 @@ app.get('*', (req, res, next) => {
   res.sendFile(path.join(clientDistPath, 'index.html'));
 });
 
+const roomStates = new Map();
+
 io.on('connection', (socket) => {
   console.log(`Socket connected: ${socket.id}`);
 
@@ -55,13 +57,25 @@ io.on('connection', (socket) => {
 
     // Find existing peer's nickname if someone is already in the room
     let peerNickname = '';
+    let existingOwnerId = null;
     if (room) {
       for (const existingId of room) {
+        if (!existingOwnerId) existingOwnerId = existingId;
         const existingSocket = io.sockets.sockets.get(existingId);
         if (existingSocket?.data?.nickname) {
           peerNickname = existingSocket.data.nickname;
         }
       }
+    }
+
+    let state = roomStates.get(roomId);
+    if (numClients === 0 || !state) {
+      state = {
+        ownerId: numClients === 0 ? socket.id : existingOwnerId || socket.id,
+        swapped: false,
+        pendingSwapFrom: null,
+      };
+      roomStates.set(roomId, state);
     }
 
     socket.join(roomId);
@@ -72,6 +86,8 @@ io.on('connection', (socket) => {
     socket.emit('room-joined', {
       roomId,
       isInitiator: updatedSize === 1,
+      isOwner: state.ownerId === socket.id,
+      swapped: Boolean(state.swapped),
       peerCount: updatedSize,
       peerNickname,
     });
@@ -159,9 +175,96 @@ io.on('connection', (socket) => {
     });
   });
 
+  // Two-party swap camera sides confirmation
+  socket.on('request-swap', ({ roomId } = {}) => {
+    const targetRoom = roomId || socket.data.roomId;
+    const room = io.sockets.adapter.rooms.get(targetRoom);
+    const state = roomStates.get(targetRoom);
+    if (!room || !state) return;
+
+    if (room.size < 2) {
+      socket.emit('chat-message', {
+        id: `${Date.now()}-sys`,
+        system: true,
+        text: 'Wait for your friend to join to swap sides!',
+        timestamp: Date.now(),
+      });
+      return;
+    }
+
+    if (state.pendingSwapFrom && state.pendingSwapFrom !== socket.id) {
+      state.swapped = !state.swapped;
+      state.pendingSwapFrom = null;
+      io.to(targetRoom).emit('sides-swapped', { swapped: state.swapped });
+      io.to(targetRoom).emit('chat-message', {
+        id: `${Date.now()}-sys`,
+        system: true,
+        text: 'Both agreed — camera sides swapped!',
+        timestamp: Date.now(),
+      });
+      return;
+    }
+
+    state.pendingSwapFrom = socket.id;
+    io.to(targetRoom).emit('swap-requested', {
+      fromId: socket.id,
+      fromName: socket.data.nickname || 'Friend',
+    });
+  });
+
+  socket.on('respond-swap', ({ roomId, accept } = {}) => {
+    const targetRoom = roomId || socket.data.roomId;
+    const state = roomStates.get(targetRoom);
+    if (!state || !state.pendingSwapFrom) return;
+
+    if (accept && socket.id !== state.pendingSwapFrom) {
+      state.swapped = !state.swapped;
+      state.pendingSwapFrom = null;
+      io.to(targetRoom).emit('sides-swapped', { swapped: state.swapped });
+      io.to(targetRoom).emit('chat-message', {
+        id: `${Date.now()}-sys`,
+        system: true,
+        text: 'Both agreed — camera sides swapped!',
+        timestamp: Date.now(),
+      });
+    } else if (!accept) {
+      state.pendingSwapFrom = null;
+      io.to(targetRoom).emit('swap-cleared');
+      io.to(targetRoom).emit('chat-message', {
+        id: `${Date.now()}-sys`,
+        system: true,
+        text: 'Swap request declined.',
+        timestamp: Date.now(),
+      });
+    }
+  });
+
+  socket.on('cancel-swap', ({ roomId } = {}) => {
+    const targetRoom = roomId || socket.data.roomId;
+    const state = roomStates.get(targetRoom);
+    if (state && state.pendingSwapFrom === socket.id) {
+      state.pendingSwapFrom = null;
+      io.to(targetRoom).emit('swap-cleared');
+    }
+  });
+
   socket.on('disconnect', () => {
     const { roomId } = socket.data;
     if (roomId) {
+      const room = io.sockets.adapter.rooms.get(roomId);
+      const state = roomStates.get(roomId);
+      if (!room || room.size === 0) {
+        roomStates.delete(roomId);
+      } else if (state) {
+        state.pendingSwapFrom = null;
+        io.to(roomId).emit('swap-cleared');
+        if (state.ownerId === socket.id) {
+          const [nextOwner] = room;
+          state.ownerId = nextOwner;
+          state.swapped = false;
+          io.to(nextOwner).emit('owner-updated', { isOwner: true, swapped: false });
+        }
+      }
       socket.to(roomId).emit('peer-left', { peerId: socket.id });
     }
     console.log(`Socket disconnected: ${socket.id}`);
