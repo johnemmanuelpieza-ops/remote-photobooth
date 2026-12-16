@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: remote-photobooth
+    name: cuteobooth
     runtime: node
     plan: free
     buildCommand: npm run build

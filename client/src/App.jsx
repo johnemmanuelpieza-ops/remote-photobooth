@@ -1350,7 +1350,7 @@ export default function App() {
         <nav className="cute-nav" aria-label="Main navigation">
           <div className="cute-brand">
             <SakuraFlower size={22} />
-            <span>Bunny Booth</span>
+            <span>cuteobooth</span>
           </div>
 
           <div className="cute-nav-pills">
@@ -1404,7 +1404,7 @@ export default function App() {
             <SakuraFlower size={28} className="corner-flower tl" petalColor="#ffb8d6" />
             <DaisyFlower size={26} className="corner-flower tr" />
 
-            <h1 className="cute-title">Bunny Booth</h1>
+            <h1 className="cute-title">cuteobooth</h1>
             <p className="cute-subtitle">Take cute photo strips together</p>
 
             <form className="cute-form" onSubmit={handleCreateRoom}>

@@ -191,7 +191,7 @@ export default function PhotoStrip({
 }) {
   const [themeId, setThemeId] = useState('blush');
   const [borderStyle, setBorderStyle] = useState('classic');
-  const [caption, setCaption] = useState('Bunny Booth');
+  const [caption, setCaption] = useState('cuteobooth');
   const [showDate, setShowDate] = useState(true);
   const [showNames, setShowNames] = useState(true);
   const [localStripFilter, setLocalStripFilter] = useState('per-shot');
@@ -655,7 +655,7 @@ export default function PhotoStrip({
 
     const link = document.createElement('a');
     link.href = outputUrl;
-    link.download = `bunny-booth-${formatDateStamp()}.png`;
+    link.download = `cuteobooth-${formatDateStamp()}.png`;
     link.click();
   };
 
@@ -952,7 +952,7 @@ export default function PhotoStrip({
           maxLength={32}
           value={caption}
           onChange={(e) => setCaption(e.target.value)}
-          placeholder="Bunny Booth"
+          placeholder="cuteobooth"
           className="text-input"
         />
       </div>
