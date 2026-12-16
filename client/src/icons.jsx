@@ -225,3 +225,38 @@ export function VolumeX(props) {
     </Svg>
   );
 }
+
+export function MonitorUp(props) {
+  return (
+    <Svg {...props}>
+      <rect x="2" y="3" width="20" height="14" rx="2.5" />
+      <path d="M8 21h8" />
+      <path d="M12 17v4" />
+      <path d="M12 13V7" />
+      <polyline points="9 10 12 7 15 10" />
+    </Svg>
+  );
+}
+
+export function MonitorOff(props) {
+  return (
+    <Svg {...props}>
+      <path d="M17 17H4a2 2 0 0 1-2-2V5c0-.6.25-1.15.65-1.55" />
+      <path d="M22 15V5a2 2 0 0 0-2-2H8" />
+      <path d="M8 21h8" />
+      <path d="M12 17v4" />
+      <line x1="2" y1="2" x2="22" y2="22" />
+    </Svg>
+  );
+}
+
+export function Maximize2(props) {
+  return (
+    <Svg {...props}>
+      <polyline points="15 3 21 3 21 9" />
+      <polyline points="9 21 3 21 3 15" />
+      <line x1="21" y1="3" x2="14" y2="10" />
+      <line x1="3" y1="21" x2="10" y2="14" />
+    </Svg>
+  );
+}

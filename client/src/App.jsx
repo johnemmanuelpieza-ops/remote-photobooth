@@ -9,9 +9,12 @@ import {
   Info,
   Link2,
   LogOut,
+  Maximize2,
   MessageSquare,
   Mic,
   MicOff,
+  MonitorOff,
+  MonitorUp,
   RotateCcw,
   Send,
   Trash2,
@@ -125,6 +128,12 @@ export default function App() {
   const [messages, setMessages] = useState([]);
   const [chatInput, setChatInput] = useState('');
 
+  // Discord-style screen share state
+  const [isSharingScreen, setIsSharingScreen] = useState(false);
+  const [remoteScreenActive, setRemoteScreenActive] = useState(false);
+  const [screenSharerName, setScreenSharerName] = useState('');
+  const [screenError, setScreenError] = useState('');
+
   const socketRef = useRef(null);
   const pcRef = useRef(null);
   const localStreamRef = useRef(null);
@@ -132,10 +141,30 @@ export default function App() {
   const pendingCandidatesRef = useRef([]);
   const localVideoRef = useRef(null);
   const remoteVideoRef = useRef(null);
+
+  const screenPcRef = useRef(null);
+  const localScreenStreamRef = useRef(null);
+  const remoteScreenStreamRef = useRef(null);
+  const pendingScreenCandidatesRef = useRef([]);
+  const screenVideoRef = useRef(null);
+  const peerCountRef = useRef(peerCount);
+
   const mirroredRef = useRef(mirrored);
   const nicknameRef = useRef(nickname);
   const captureRunIdRef = useRef(0);
   const chatEndRef = useRef(null);
+
+  useEffect(() => {
+    peerCountRef.current = peerCount;
+  }, [peerCount]);
+
+  useEffect(() => {
+    if (screenVideoRef.current) {
+      screenVideoRef.current.srcObject = isSharingScreen
+        ? localScreenStreamRef.current
+        : remoteScreenStreamRef.current;
+    }
+  }, [isSharingScreen, remoteScreenActive]);
 
   useEffect(() => {
     mirroredRef.current = mirrored;
@@ -235,6 +264,109 @@ export default function App() {
       return pc;
     },
     [closePeerConnection]
+  );
+
+  const closeScreenPeerConnection = useCallback(() => {
+    if (screenPcRef.current) {
+      screenPcRef.current.onicecandidate = null;
+      screenPcRef.current.ontrack = null;
+      screenPcRef.current.close();
+      screenPcRef.current = null;
+    }
+    pendingScreenCandidatesRef.current = [];
+    remoteScreenStreamRef.current = null;
+    if (screenVideoRef.current && !localScreenStreamRef.current) {
+      screenVideoRef.current.srcObject = null;
+    }
+    setRemoteScreenActive(false);
+  }, []);
+
+  const flushPendingScreenCandidates = useCallback(async (pc) => {
+    const queued = pendingScreenCandidatesRef.current;
+    pendingScreenCandidatesRef.current = [];
+    for (const candidate of queued) {
+      try {
+        await pc.addIceCandidate(new RTCIceCandidate(candidate));
+      } catch (err) {
+        console.warn('Failed to add buffered screen ICE candidate:', err);
+      }
+    }
+  }, []);
+
+  const createScreenPeerConnection = useCallback(
+    (socket, activeRoomId) => {
+      closeScreenPeerConnection();
+      const pc = new RTCPeerConnection(RTC_CONFIG);
+      screenPcRef.current = pc;
+
+      if (localScreenStreamRef.current) {
+        for (const track of localScreenStreamRef.current.getTracks()) {
+          pc.addTrack(track, localScreenStreamRef.current);
+        }
+      }
+
+      pc.ontrack = (event) => {
+        const [stream] = event.streams;
+        if (!stream) return;
+        remoteScreenStreamRef.current = stream;
+        if (screenVideoRef.current) {
+          screenVideoRef.current.srcObject = stream;
+        }
+        setRemoteScreenActive(true);
+      };
+
+      pc.onicecandidate = (event) => {
+        if (event.candidate) {
+          socket.emit('screen-ice-candidate', {
+            roomId: activeRoomId,
+            candidate: event.candidate,
+          });
+        }
+      };
+
+      return pc;
+    },
+    [closeScreenPeerConnection]
+  );
+
+  const sendScreenOfferToPeer = useCallback(
+    async (socket, activeRoomId) => {
+      if (!localScreenStreamRef.current || !socket || !activeRoomId) return;
+      const pc = createScreenPeerConnection(socket, activeRoomId);
+      try {
+        const offer = await pc.createOffer();
+        await pc.setLocalDescription(offer);
+        socket.emit('screen-offer', {
+          roomId: activeRoomId,
+          offer,
+          sharerName: nicknameRef.current.trim() || 'Friend',
+        });
+      } catch (err) {
+        console.error('Error creating screen share offer:', err);
+      }
+    },
+    [createScreenPeerConnection]
+  );
+
+  const stopScreenShare = useCallback(
+    (notifyPeer = true) => {
+      if (localScreenStreamRef.current) {
+        localScreenStreamRef.current.getTracks().forEach((t) => {
+          t.onended = null;
+          t.stop();
+        });
+        localScreenStreamRef.current = null;
+      }
+      setIsSharingScreen(false);
+      closeScreenPeerConnection();
+      if (screenVideoRef.current) {
+        screenVideoRef.current.srcObject = null;
+      }
+      if (notifyPeer && socketRef.current && roomId) {
+        socketRef.current.emit('screen-share-stopped', { roomId });
+      }
+    },
+    [closeScreenPeerConnection, roomId]
   );
 
   const captureSingleFrame = useCallback(() => {
@@ -402,6 +534,9 @@ export default function App() {
         } catch (err) {
           console.error('Error creating WebRTC offer:', err);
         }
+        if (localScreenStreamRef.current) {
+          sendScreenOfferToPeer(socket, roomId);
+        }
       });
 
       socket.on('peer-nickname-updated', ({ nickname: peerName }) => {
@@ -446,6 +581,49 @@ export default function App() {
         }
       });
 
+      socket.on('screen-offer', async ({ offer, sharerName }) => {
+        stopScreenShare(false);
+        setScreenSharerName(sharerName || 'Friend');
+        const pc = createScreenPeerConnection(socket, roomId);
+        try {
+          await pc.setRemoteDescription(new RTCSessionDescription(offer));
+          await flushPendingScreenCandidates(pc);
+          const answer = await pc.createAnswer();
+          await pc.setLocalDescription(answer);
+          socket.emit('screen-answer', { roomId, answer });
+        } catch (err) {
+          console.error('Error handling screen offer:', err);
+        }
+      });
+
+      socket.on('screen-answer', async ({ answer }) => {
+        const pc = screenPcRef.current;
+        if (!pc) return;
+        try {
+          await pc.setRemoteDescription(new RTCSessionDescription(answer));
+          await flushPendingScreenCandidates(pc);
+        } catch (err) {
+          console.error('Error handling screen answer:', err);
+        }
+      });
+
+      socket.on('screen-ice-candidate', async ({ candidate }) => {
+        const pc = screenPcRef.current;
+        if (!pc || !pc.remoteDescription) {
+          pendingScreenCandidatesRef.current.push(candidate);
+          return;
+        }
+        try {
+          await pc.addIceCandidate(new RTCIceCandidate(candidate));
+        } catch (err) {
+          console.warn('Error adding screen ICE candidate:', err);
+        }
+      });
+
+      socket.on('screen-share-stopped', () => {
+        closeScreenPeerConnection();
+      });
+
       socket.on('shot-count-updated', ({ shotCount: count }) => {
         applyShotCount(count);
       });
@@ -479,6 +657,7 @@ export default function App() {
         setPeerCount(1);
         setRemoteNickname('Player 2');
         closePeerConnection();
+        closeScreenPeerConnection();
       });
 
       socket.on('room-full', () => {
@@ -492,6 +671,15 @@ export default function App() {
       cancelled = true;
       captureRunIdRef.current += 1;
       closePeerConnection();
+      closeScreenPeerConnection();
+      if (localScreenStreamRef.current) {
+        localScreenStreamRef.current.getTracks().forEach((t) => {
+          t.onended = null;
+          t.stop();
+        });
+        localScreenStreamRef.current = null;
+      }
+      setIsSharingScreen(false);
       if (socketRef.current) {
         socketRef.current.disconnect();
         socketRef.current = null;
@@ -508,9 +696,14 @@ export default function App() {
     roomId,
     applyShotCount,
     closePeerConnection,
+    closeScreenPeerConnection,
     createPeerConnection,
+    createScreenPeerConnection,
     flushPendingCandidates,
+    flushPendingScreenCandidates,
     runSingleShot,
+    sendScreenOfferToPeer,
+    stopScreenShare,
   ]);
 
   const enterRoom = (targetId) => {
@@ -541,6 +734,7 @@ export default function App() {
   };
 
   const handleLeaveRoom = () => {
+    stopScreenShare(true);
     const url = new URL(window.location.href);
     url.searchParams.delete('room');
     window.history.pushState({}, '', url);
@@ -553,6 +747,7 @@ export default function App() {
     setMessages([]);
     setRoomError('');
     setMediaError('');
+    setScreenError('');
     setRoomId(null);
     setActiveTab('home');
   };
@@ -641,6 +836,75 @@ export default function App() {
       t.enabled = next;
     });
     setCamEnabled(next);
+  };
+
+  const toggleScreenShare = async () => {
+    if (isSharingScreen) {
+      playCutePop();
+      stopScreenShare(true);
+      return;
+    }
+
+    if (!navigator.mediaDevices?.getDisplayMedia) {
+      setScreenError('Screen sharing is not supported in this browser.');
+      return;
+    }
+
+    setScreenError('');
+    try {
+      let screenStream;
+      try {
+        screenStream = await navigator.mediaDevices.getDisplayMedia({
+          video: { cursor: 'always', frameRate: { ideal: 30 } },
+          audio: true,
+        });
+      } catch (firstErr) {
+        if (firstErr.name === 'NotFoundError' || firstErr.name === 'OverconstrainedError') {
+          screenStream = await navigator.mediaDevices.getDisplayMedia({
+            video: true,
+            audio: false,
+          });
+        } else {
+          throw firstErr;
+        }
+      }
+
+      closeScreenPeerConnection();
+      localScreenStreamRef.current = screenStream;
+      setScreenSharerName(nicknameRef.current.trim() || 'You');
+      setIsSharingScreen(true);
+      playCutePop();
+
+      const [videoTrack] = screenStream.getVideoTracks();
+      if (videoTrack) {
+        videoTrack.onended = () => {
+          stopScreenShare(true);
+        };
+      }
+
+      if (socketRef.current && peerCountRef.current >= 2) {
+        await sendScreenOfferToPeer(socketRef.current, roomId);
+      }
+    } catch (err) {
+      if (err.name === 'NotAllowedError' || err.name === 'AbortError') {
+        return;
+      }
+      setScreenError(`Could not share screen: ${err.message}`);
+    }
+  };
+
+  const handleFullscreenScreen = () => {
+    const el = screenVideoRef.current;
+    if (!el) return;
+    try {
+      if (document.fullscreenElement) {
+        document.exitFullscreen?.();
+      } else {
+        el.requestFullscreen?.();
+      }
+    } catch {
+      // Ignore fullscreen errors
+    }
   };
 
   const statusBadge = () => {
@@ -926,9 +1190,54 @@ export default function App() {
                   </div>
                 )}
 
+                {screenError && (
+                  <div className="error-banner">
+                    <span>{screenError}</span>
+                  </div>
+                )}
+
                 <div className="booth-workspace">
                   <div className="stage-column">
                     <div className="booth-stage">
+                      {(isSharingScreen || remoteScreenActive) && (
+                        <div className="screen-share-stage">
+                          <div className="screen-share-bar">
+                            <span className="screen-live-pill">LIVE</span>
+                            <span className="screen-share-title">
+                              {isSharingScreen ? 'Your Screen' : `${screenSharerName}'s Screen`}
+                            </span>
+                            <div className="screen-share-actions">
+                              <button
+                                type="button"
+                                className="btn-icon-round"
+                                onClick={handleFullscreenScreen}
+                                title="Fullscreen"
+                                aria-label="Fullscreen"
+                              >
+                                <Maximize2 size={14} />
+                              </button>
+                              {isSharingScreen && (
+                                <button
+                                  type="button"
+                                  className="btn btn-primary btn-sm"
+                                  onClick={() => stopScreenShare(true)}
+                                >
+                                  <MonitorOff size={13} />
+                                  <span>Stop</span>
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                          <video
+                            ref={screenVideoRef}
+                            autoPlay
+                            playsInline
+                            muted={isSharingScreen}
+                            className="screen-share-video"
+                          />
+                        </div>
+                      )}
+
                       <div className="booth-grid">
                         <div className="video-tile">
                           <video
@@ -1048,6 +1357,15 @@ export default function App() {
                         title="Mirror Camera"
                       >
                         <FlipHorizontal size={16} />
+                      </button>
+
+                      <button
+                        className={`btn-icon-round ${isSharingScreen ? 'active' : ''}`}
+                        onClick={toggleScreenShare}
+                        title={isSharingScreen ? 'Stop Sharing Screen' : 'Share Screen'}
+                        aria-label={isSharingScreen ? 'Stop Sharing Screen' : 'Share Screen'}
+                      >
+                        {isSharingScreen ? <MonitorOff size={16} /> : <MonitorUp size={16} />}
                       </button>
                     </div>
                   </div>

@@ -108,6 +108,23 @@ io.on('connection', (socket) => {
     socket.to(roomId).emit('webrtc-ice-candidate', { candidate, from: socket.id });
   });
 
+  // Dedicated WebRTC signaling relays for Discord-style screen sharing
+  socket.on('screen-offer', ({ roomId, offer, sharerName }) => {
+    socket.to(roomId).emit('screen-offer', { offer, sharerName, from: socket.id });
+  });
+
+  socket.on('screen-answer', ({ roomId, answer }) => {
+    socket.to(roomId).emit('screen-answer', { answer, from: socket.id });
+  });
+
+  socket.on('screen-ice-candidate', ({ roomId, candidate }) => {
+    socket.to(roomId).emit('screen-ice-candidate', { candidate, from: socket.id });
+  });
+
+  socket.on('screen-share-stopped', ({ roomId }) => {
+    socket.to(roomId).emit('screen-share-stopped', { from: socket.id });
+  });
+
   // Synchronized photobooth triggers (shot-by-shot + retake any slot)
   socket.on('set-shot-count', ({ roomId, shotCount }) => {
     const count = shotCount === 3 ? 3 : 4;
