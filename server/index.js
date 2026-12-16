@@ -34,6 +34,23 @@ app.get('*', (req, res, next) => {
 
 const roomStates = new Map();
 
+function sanitizeSticker(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const uid = typeof raw.uid === 'string' ? raw.uid.trim().slice(0, 48) : '';
+  const stickerId = typeof raw.stickerId === 'string' ? raw.stickerId.trim().slice(0, 48) : '';
+  if (!uid || !stickerId) return null;
+  const clamp = (n, min, max, fallback) =>
+    Number.isFinite(Number(n)) ? Math.min(max, Math.max(min, Number(n))) : fallback;
+  return {
+    uid,
+    stickerId,
+    x: clamp(raw.x, 0.04, 0.96, 0.5),
+    y: clamp(raw.y, 0.03, 0.97, 0.35),
+    scale: clamp(raw.scale, 0.25, 2.6, 1),
+    rotation: clamp(raw.rotation, -360, 360, 0),
+  };
+}
+
 io.on('connection', (socket) => {
   console.log(`Socket connected: ${socket.id}`);
 
@@ -75,6 +92,9 @@ io.on('connection', (socket) => {
         swapped: false,
         pendingSwapFrom: null,
         reactions: new Map(),
+        activeFilter: 'none',
+        stripFilter: 'per-shot',
+        stickers: [],
       };
       roomStates.set(roomId, state);
     }
@@ -91,6 +111,9 @@ io.on('connection', (socket) => {
       swapped: Boolean(state.swapped),
       peerCount: updatedSize,
       peerNickname,
+      activeFilter: state.activeFilter || 'none',
+      stripFilter: state.stripFilter || 'per-shot',
+      stickers: state.stickers || [],
     });
 
     // Notify existing peer in the room that someone joined
@@ -148,19 +171,141 @@ io.on('connection', (socket) => {
     io.to(roomId).emit('shot-count-updated', { shotCount: count });
   });
 
-  socket.on('snap-shot', ({ roomId, slotIndex, shotCount }) => {
+  socket.on('snap-shot', ({ roomId, slotIndex, shotCount, filterId } = {}) => {
+    const targetRoom = roomId || socket.data.roomId;
+    const state = roomStates.get(targetRoom);
     const count = shotCount === 3 ? 3 : 4;
     const safeIndex = Math.max(0, Math.min(count - 1, Number(slotIndex) || 0));
-    io.to(roomId).emit('shot-countdown-started', {
+    const chosenFilter =
+      typeof filterId === 'string' && filterId.trim()
+        ? filterId.trim().slice(0, 32)
+        : state?.activeFilter || 'none';
+    io.to(targetRoom).emit('shot-countdown-started', {
       slotIndex: safeIndex,
       shotCount: count,
       countdownSeconds: 3,
+      filterId: chosenFilter,
       startedBy: socket.id,
     });
   });
 
-  socket.on('retake-booth', ({ roomId }) => {
-    io.to(roomId).emit('booth-reset');
+  socket.on('retake-booth', ({ roomId } = {}) => {
+    const targetRoom = roomId || socket.data.roomId;
+    const state = roomStates.get(targetRoom);
+    if (state) {
+      state.stickers = [];
+      state.stripFilter = 'per-shot';
+    }
+    io.to(targetRoom).emit('booth-reset');
+  });
+
+  // Real-time synchronized filters & collaborative stickers
+  socket.on('set-filter', ({ roomId, filterId } = {}) => {
+    const targetRoom = roomId || socket.data.roomId;
+    const cleanFilter =
+      typeof filterId === 'string' && filterId.trim() ? filterId.trim().slice(0, 32) : 'none';
+    const state = roomStates.get(targetRoom);
+    if (!state) return;
+    state.activeFilter = cleanFilter;
+    io.to(targetRoom).emit('filter-updated', { filterId: cleanFilter, by: socket.id });
+  });
+
+  socket.on('set-slot-filter', ({ roomId, slotIndex, filterId } = {}) => {
+    const targetRoom = roomId || socket.data.roomId;
+    if (!targetRoom) return;
+    const cleanFilter =
+      typeof filterId === 'string' && filterId.trim() ? filterId.trim().slice(0, 32) : 'none';
+    const safeIndex = Math.max(0, Math.min(3, Number(slotIndex) || 0));
+    io.to(targetRoom).emit('slot-filter-updated', {
+      slotIndex: safeIndex,
+      filterId: cleanFilter,
+      by: socket.id,
+    });
+  });
+
+  socket.on('set-strip-filter', ({ roomId, filterId } = {}) => {
+    const targetRoom = roomId || socket.data.roomId;
+    const cleanFilter =
+      typeof filterId === 'string' && filterId.trim() ? filterId.trim().slice(0, 32) : 'per-shot';
+    const state = roomStates.get(targetRoom);
+    if (!state) return;
+    state.stripFilter = cleanFilter;
+    io.to(targetRoom).emit('strip-filter-updated', { filterId: cleanFilter, by: socket.id });
+  });
+
+  socket.on('sticker-add', ({ roomId, sticker } = {}) => {
+    const targetRoom = roomId || socket.data.roomId;
+    const state = roomStates.get(targetRoom);
+    const safe = sanitizeSticker(sticker);
+    if (!state || !safe) return;
+    if (!Array.isArray(state.stickers)) state.stickers = [];
+    const existingIdx = state.stickers.findIndex((s) => s.uid === safe.uid);
+    if (existingIdx >= 0) {
+      state.stickers[existingIdx] = safe;
+    } else {
+      if (state.stickers.length >= 60) {
+        state.stickers.shift();
+      }
+      state.stickers.push(safe);
+    }
+    socket.to(targetRoom).emit('sticker-added', { sticker: safe, by: socket.id });
+  });
+
+  socket.on('sticker-update', ({ roomId, uid, patch } = {}) => {
+    const targetRoom = roomId || socket.data.roomId;
+    const state = roomStates.get(targetRoom);
+    const cleanUid = typeof uid === 'string' ? uid.trim().slice(0, 48) : '';
+    if (!state || !cleanUid || !patch || typeof patch !== 'object') return;
+    if (!Array.isArray(state.stickers)) return;
+    const target = state.stickers.find((s) => s.uid === cleanUid);
+    if (!target) return;
+
+    const safePatch = {};
+    const clamp = (n, min, max) => Math.min(max, Math.max(min, Number(n)));
+    if (Number.isFinite(Number(patch.x))) safePatch.x = clamp(patch.x, 0.04, 0.96);
+    if (Number.isFinite(Number(patch.y))) safePatch.y = clamp(patch.y, 0.03, 0.97);
+    if (Number.isFinite(Number(patch.scale))) safePatch.scale = clamp(patch.scale, 0.25, 2.6);
+    if (Number.isFinite(Number(patch.rotation))) safePatch.rotation = clamp(patch.rotation, -360, 360);
+    if (Object.keys(safePatch).length === 0) return;
+
+    Object.assign(target, safePatch);
+    socket.to(targetRoom).emit('sticker-updated', {
+      uid: cleanUid,
+      patch: safePatch,
+      by: socket.id,
+      byName: socket.data.nickname || 'Friend',
+    });
+  });
+
+  socket.on('sticker-delete', ({ roomId, uid } = {}) => {
+    const targetRoom = roomId || socket.data.roomId;
+    const state = roomStates.get(targetRoom);
+    const cleanUid = typeof uid === 'string' ? uid.trim().slice(0, 48) : '';
+    if (!state || !cleanUid || !Array.isArray(state.stickers)) return;
+    state.stickers = state.stickers.filter((s) => s.uid !== cleanUid);
+    socket.to(targetRoom).emit('sticker-deleted', { uid: cleanUid, by: socket.id });
+  });
+
+  socket.on('stickers-clear', ({ roomId } = {}) => {
+    const targetRoom = roomId || socket.data.roomId;
+    const state = roomStates.get(targetRoom);
+    if (!state) return;
+    state.stickers = [];
+    socket.to(targetRoom).emit('stickers-cleared', { by: socket.id });
+  });
+
+  socket.on('strip-cursor', ({ roomId, x, y, active } = {}) => {
+    const targetRoom = roomId || socket.data.roomId;
+    if (!targetRoom) return;
+    const safeX = Number.isFinite(Number(x)) ? Math.min(1, Math.max(0, Number(x))) : 0;
+    const safeY = Number.isFinite(Number(y)) ? Math.min(1, Math.max(0, Number(y))) : 0;
+    socket.to(targetRoom).emit('peer-strip-cursor', {
+      x: safeX,
+      y: safeY,
+      active: Boolean(active),
+      name: socket.data.nickname || 'Friend',
+      fromId: socket.id,
+    });
   });
 
   // Live text chat for the message corner
@@ -330,6 +475,7 @@ io.on('connection', (socket) => {
           io.to(nextOwner).emit('owner-updated', { isOwner: true, swapped: false });
         }
       }
+      socket.to(roomId).emit('peer-strip-cursor', { active: false, fromId: socket.id });
       socket.to(roomId).emit('peer-left', { peerId: socket.id });
     }
     console.log(`Socket disconnected: ${socket.id}`);

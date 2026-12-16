@@ -20,7 +20,6 @@ import {
   RotateCcw,
   Send,
   Smile,
-  Sparkles,
   Trash2,
   User,
   Users,
@@ -31,6 +30,7 @@ import {
   X,
 } from './icons.jsx';
 import PhotoStrip from './PhotoStrip.jsx';
+import FilterDropdown from './FilterDropdown.jsx';
 import { PHOTO_FILTERS, getFilterById } from './filters.js';
 import {
   BunnyWaitingArt,
@@ -133,6 +133,9 @@ export default function App() {
   const [countdown, setCountdown] = useState(null);
   const [flashActive, setFlashActive] = useState(false);
   const [activeFilterId, setActiveFilterId] = useState('none');
+  const [stripFilter, setStripFilter] = useState('per-shot');
+  const [placedStickers, setPlacedStickers] = useState([]);
+  const [peerStripCursor, setPeerStripCursor] = useState(null);
 
   // Chat state
   const [messages, setMessages] = useState([]);
@@ -170,10 +173,14 @@ export default function App() {
   const mirroredRef = useRef(mirrored);
   const nicknameRef = useRef(nickname);
   const captureRunIdRef = useRef(0);
-  const chatEndRef = useRef(null);
+  const chatMessagesRef = useRef(null);
+  const prevMsgCountRef = useRef(0);
   const chatInputRef = useRef(null);
   const isLocalOnLeftRef = useRef(true);
   const activeFilterRef = useRef(activeFilterId);
+  const lastCursorEmitRef = useRef(0);
+  const lastStickerEmitRef = useRef(0);
+  const peerCursorTimerRef = useRef(null);
 
   const activeFilter = useMemo(() => getFilterById(activeFilterId), [activeFilterId]);
   const displayLocalName = nickname.trim() || 'You';
@@ -211,7 +218,10 @@ export default function App() {
   }, [nickname]);
 
   useEffect(() => {
-    chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    if (messages.length > prevMsgCountRef.current && chatMessagesRef.current) {
+      chatMessagesRef.current.scrollTop = chatMessagesRef.current.scrollHeight;
+    }
+    prevMsgCountRef.current = messages.length;
   }, [messages]);
 
   const shareUrl = useMemo(() => {
@@ -457,7 +467,7 @@ export default function App() {
   }, []);
 
   const runSingleShot = useCallback(
-    async (slotIndex, count, countdownSeconds = 3) => {
+    async (slotIndex, count, countdownSeconds = 3, filterOverride = null) => {
       const runId = ++captureRunIdRef.current;
       setIsCapturing(true);
       setActiveSlot(slotIndex);
@@ -477,7 +487,7 @@ export default function App() {
       playTone(1046, 160, 'triangle', 0.12);
 
       const frameUrl = captureSingleFrame();
-      const chosenFilterId = activeFilterRef.current;
+      const chosenFilterId = filterOverride || activeFilterRef.current;
       setCapturedShots((prev) => {
         const next = Array(count).fill(null);
         for (let i = 0; i < Math.min(prev.length, count); i += 1) {
@@ -557,12 +567,26 @@ export default function App() {
         setSocketConnected(false);
       });
 
-      socket.on('room-joined', ({ peerCount: count, peerNickname, isOwner: joinedOwner, swapped }) => {
-        setPeerCount(count);
-        if (peerNickname) setRemoteNickname(peerNickname);
-        setIsOwner(Boolean(joinedOwner));
-        setSidesSwapped(Boolean(swapped));
-      });
+      socket.on(
+        'room-joined',
+        ({
+          peerCount: count,
+          peerNickname,
+          isOwner: joinedOwner,
+          swapped,
+          activeFilter: joinedFilter,
+          stripFilter: joinedStripFilter,
+          stickers: joinedStickers,
+        }) => {
+          setPeerCount(count);
+          if (peerNickname) setRemoteNickname(peerNickname);
+          setIsOwner(Boolean(joinedOwner));
+          setSidesSwapped(Boolean(swapped));
+          if (joinedFilter) setActiveFilterId(joinedFilter);
+          if (joinedStripFilter) setStripFilter(joinedStripFilter);
+          if (Array.isArray(joinedStickers)) setPlacedStickers(joinedStickers);
+        }
+      );
 
       socket.on('owner-updated', ({ isOwner: nextOwner, swapped }) => {
         setIsOwner(Boolean(nextOwner));
@@ -693,9 +717,9 @@ export default function App() {
         applyShotCount(count);
       });
 
-      socket.on('shot-countdown-started', ({ slotIndex, shotCount: count, countdownSeconds }) => {
+      socket.on('shot-countdown-started', ({ slotIndex, shotCount: count, countdownSeconds, filterId }) => {
         applyShotCount(count);
-        runSingleShot(slotIndex, count, countdownSeconds);
+        runSingleShot(slotIndex, count, countdownSeconds, filterId);
       });
 
       socket.on('booth-reset', () => {
@@ -706,6 +730,67 @@ export default function App() {
         setCountdown(null);
         setFlashActive(false);
         setCapturedShots((prev) => Array(prev.length).fill(null));
+        setPlacedStickers([]);
+        setStripFilter('per-shot');
+        setPeerStripCursor(null);
+      });
+
+      socket.on('filter-updated', ({ filterId }) => {
+        setActiveFilterId(filterId || 'none');
+      });
+
+      socket.on('slot-filter-updated', ({ slotIndex, filterId }) => {
+        setCapturedShots((prev) =>
+          prev.map((shot, idx) => {
+            if (idx !== slotIndex || !shot) return shot;
+            const src = typeof shot === 'string' ? shot : shot.src;
+            return { src, filterId: filterId || 'none' };
+          })
+        );
+      });
+
+      socket.on('strip-filter-updated', ({ filterId }) => {
+        setStripFilter(filterId || 'per-shot');
+      });
+
+      socket.on('sticker-added', ({ sticker }) => {
+        if (!sticker?.uid) return;
+        setPlacedStickers((prev) => {
+          const exists = prev.some((s) => s.uid === sticker.uid);
+          return exists
+            ? prev.map((s) => (s.uid === sticker.uid ? sticker : s))
+            : [...prev, sticker];
+        });
+      });
+
+      socket.on('sticker-updated', ({ uid, patch }) => {
+        if (!uid || !patch) return;
+        setPlacedStickers((prev) =>
+          prev.map((s) => (s.uid === uid ? { ...s, ...patch } : s))
+        );
+      });
+
+      socket.on('sticker-deleted', ({ uid }) => {
+        setPlacedStickers((prev) => prev.filter((s) => s.uid !== uid));
+      });
+
+      socket.on('stickers-cleared', () => {
+        setPlacedStickers([]);
+      });
+
+      socket.on('peer-strip-cursor', ({ x, y, active, name }) => {
+        if (peerCursorTimerRef.current) {
+          clearTimeout(peerCursorTimerRef.current);
+          peerCursorTimerRef.current = null;
+        }
+        if (!active) {
+          setPeerStripCursor(null);
+          return;
+        }
+        setPeerStripCursor({ x, y, active: true, name: name || 'Friend' });
+        peerCursorTimerRef.current = setTimeout(() => {
+          setPeerStripCursor(null);
+        }, 4000);
       });
 
       socket.on('chat-message', (msg) => {
@@ -731,6 +816,7 @@ export default function App() {
         setPeerCount(1);
         setRemoteNickname('Friend');
         setSwapRequest(null);
+        setPeerStripCursor(null);
         closePeerConnection();
         closeScreenPeerConnection();
       });
@@ -745,6 +831,10 @@ export default function App() {
     return () => {
       cancelled = true;
       captureRunIdRef.current += 1;
+      if (peerCursorTimerRef.current) {
+        clearTimeout(peerCursorTimerRef.current);
+        peerCursorTimerRef.current = null;
+      }
       closePeerConnection();
       closeScreenPeerConnection();
       if (localScreenStreamRef.current) {
@@ -791,6 +881,9 @@ export default function App() {
     setLastCapturedSlot(null);
     setActiveSlot(null);
     setActiveFilterId('none');
+    setStripFilter('per-shot');
+    setPlacedStickers([]);
+    setPeerStripCursor(null);
     setMessages([]);
     setShowEmojiPicker(false);
     setReplyingTo(null);
@@ -823,6 +916,9 @@ export default function App() {
     setLastCapturedSlot(null);
     setActiveSlot(null);
     setActiveFilterId('none');
+    setStripFilter('per-shot');
+    setPlacedStickers([]);
+    setPeerStripCursor(null);
     setIsCapturing(false);
     setCountdown(null);
     setPeerCount(0);
@@ -865,9 +961,14 @@ export default function App() {
   const handleSnapSlot = (slotIndex) => {
     if (isCapturing || mediaError) return;
     if (socketRef.current && socketConnected) {
-      socketRef.current.emit('snap-shot', { roomId, slotIndex, shotCount });
+      socketRef.current.emit('snap-shot', {
+        roomId,
+        slotIndex,
+        shotCount,
+        filterId: activeFilterRef.current,
+      });
     } else {
-      runSingleShot(slotIndex, shotCount, 3);
+      runSingleShot(slotIndex, shotCount, 3, activeFilterRef.current);
     }
   };
 
@@ -881,6 +982,17 @@ export default function App() {
       setLastCapturedSlot(null);
       setCountdown(null);
       setCapturedShots(Array(shotCount).fill(null));
+      setPlacedStickers([]);
+      setStripFilter('per-shot');
+      setPeerStripCursor(null);
+    }
+  };
+
+  const handleActiveFilterChange = (nextFilterId) => {
+    playCutePop();
+    setActiveFilterId(nextFilterId);
+    if (socketRef.current && socketConnected) {
+      socketRef.current.emit('set-filter', { roomId, filterId: nextFilterId });
     }
   };
 
@@ -893,6 +1005,63 @@ export default function App() {
         return { src, filterId: nextFilterId };
       })
     );
+    if (socketRef.current && socketConnected) {
+      socketRef.current.emit('set-slot-filter', {
+        roomId,
+        slotIndex,
+        filterId: nextFilterId,
+      });
+    }
+  };
+
+  const handleStripFilterChange = (nextFilterId) => {
+    playCutePop();
+    setStripFilter(nextFilterId);
+    if (socketRef.current && socketConnected) {
+      socketRef.current.emit('set-strip-filter', { roomId, filterId: nextFilterId });
+    }
+  };
+
+  const handleStickerAdd = (sticker) => {
+    setPlacedStickers((prev) => [...prev, sticker]);
+    if (socketRef.current && socketConnected) {
+      socketRef.current.emit('sticker-add', { roomId, sticker });
+    }
+  };
+
+  const handleStickerUpdate = (uid, patch, forceImmediate = false) => {
+    setPlacedStickers((prev) =>
+      prev.map((s) => (s.uid === uid ? { ...s, ...patch } : s))
+    );
+    if (!socketRef.current || !socketConnected) return;
+    const now = Date.now();
+    if (forceImmediate || now - lastStickerEmitRef.current >= 30) {
+      lastStickerEmitRef.current = now;
+      socketRef.current.emit('sticker-update', { roomId, uid, patch });
+    }
+  };
+
+  const handleStickerDelete = (uid) => {
+    setPlacedStickers((prev) => prev.filter((s) => s.uid !== uid));
+    if (socketRef.current && socketConnected) {
+      socketRef.current.emit('sticker-delete', { roomId, uid });
+    }
+  };
+
+  const handleStickersClear = () => {
+    setPlacedStickers([]);
+    if (socketRef.current && socketConnected) {
+      socketRef.current.emit('stickers-clear', { roomId });
+    }
+  };
+
+  const handleStripCursorMove = ({ x, y, active }) => {
+    if (!socketRef.current || !socketConnected) return;
+    const now = Date.now();
+    if (!active || now - lastCursorEmitRef.current >= 33) {
+      lastCursorEmitRef.current = now;
+      socketRef.current.emit('strip-cursor', { roomId, x, y, active });
+    }
   };
 
   const handleSendMessage = (e) => {
@@ -927,7 +1096,7 @@ export default function App() {
   const handleInsertEmoji = (emoji) => {
     playCutePop();
     setChatInput((prev) => (prev + emoji).slice(0, 500));
-    chatInputRef.current?.focus();
+    chatInputRef.current?.focus({ preventScroll: true });
   };
 
   const handleToggleReaction = (messageId, emoji) => {
@@ -1566,28 +1735,14 @@ export default function App() {
                       </button>
                     </div>
 
-                    <div className="shot-filter-bar" aria-label="Per-shot filter">
-                      <span className="filter-bar-label">
-                        <Sparkles size={13} />
-                        <span>Filter</span>
-                      </span>
-                      {PHOTO_FILTERS.map((f) => (
-                        <button
-                          key={f.id}
-                          type="button"
-                          className={`filter-pill ${activeFilterId === f.id ? 'active' : ''}`}
-                          onClick={() => {
-                            playCutePop();
-                            setActiveFilterId(f.id);
-                          }}
-                        >
-                          <span
-                            className="filter-swatch-dot"
-                            style={{ background: f.swatch }}
-                          />
-                          <span>{f.label}</span>
-                        </button>
-                      ))}
+                    <div className="booth-filter-row">
+                      <FilterDropdown
+                        value={activeFilterId}
+                        onChange={handleActiveFilterChange}
+                        options={PHOTO_FILTERS}
+                        ariaLabel="Shot filter"
+                        hint="Synced for both cameras"
+                      />
                     </div>
                   </div>
 
@@ -1641,7 +1796,7 @@ export default function App() {
                       </div>
                     )}
 
-                    <div className="chat-messages">
+                    <div className="chat-messages" ref={chatMessagesRef}>
                       {messages.length === 0 ? (
                         <p className="chat-empty">Say hi to your friend!</p>
                       ) : (
@@ -1688,7 +1843,7 @@ export default function App() {
                                         senderName: msgSender,
                                         text: msg.text.slice(0, 120),
                                       });
-                                      chatInputRef.current?.focus();
+                                      chatInputRef.current?.focus({ preventScroll: true });
                                     }}
                                     aria-label="Reply to message"
                                     title="Reply"
@@ -1747,7 +1902,6 @@ export default function App() {
                           );
                         })
                       )}
-                      <div ref={chatEndRef} />
                     </div>
 
                     <div className="chat-form-wrap">
@@ -1893,6 +2047,15 @@ export default function App() {
                     frames={capturedShots}
                     localName={leftName}
                     remoteName={rightName}
+                    stripFilter={stripFilter}
+                    onStripFilterChange={handleStripFilterChange}
+                    placedStickers={placedStickers}
+                    onStickerAdd={handleStickerAdd}
+                    onStickerUpdate={handleStickerUpdate}
+                    onStickerDelete={handleStickerDelete}
+                    onStickersClear={handleStickersClear}
+                    peerCursor={peerStripCursor}
+                    onCursorMove={handleStripCursorMove}
                   />
                 )}
               </>
