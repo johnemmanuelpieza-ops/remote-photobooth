@@ -26,6 +26,17 @@ app.get('/health', (_req, res) => {
   res.json({ ok: true });
 });
 
+app.use((req, res, next) => {
+  const host = (req.headers['x-forwarded-host'] || req.headers.host || '')
+    .split(',')[0]
+    .trim()
+    .toLowerCase();
+  if (host === 'remote-photobooth.onrender.com' && !req.path.startsWith('/socket.io')) {
+    return res.redirect(301, `https://cuteobooth.onrender.com${req.originalUrl}`);
+  }
+  return next();
+});
+
 app.use(express.static(clientDistPath));
 app.get('*', (req, res, next) => {
   if (req.path.startsWith('/socket.io')) return next();
